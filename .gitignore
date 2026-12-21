@@ -1,0 +1,36 @@
+# Lokalna podesavanja i tajne
+.env
+*.pem
+
+# Virtuelno okruzenje
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Podaci (veliki ili osetljivi skupovi se ne postavljaju u repozitorijum)
+data/raw/
+data/snapshots/
+data/synthetic/
+mapping_private.json
+*.xlsx
+*.xls
+
+# Izlazne datoteke Spark-a i ML modela
+spark-warehouse/
+metastore_db/
+derby.log
+*.parquet
+checkpoint/
+phase1/models/
+
+# Phoenix lokalni podaci
+.phoenix/
+
+# Razno
+.DS_Store
+.ipynb_checkpoints/
+
+# Mali pripremni folder (SQLite baza i dokumenta za RAG) SE postavlja u repozitorijum
+!prep/*.db
+!prep/docs/

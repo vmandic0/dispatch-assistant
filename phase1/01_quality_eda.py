@@ -26,6 +26,7 @@ from pyspark.sql import functions as F  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from pipelines.cleaning import domain_rules  # noqa: E402
 from pipelines.io import load_tours  # noqa: E402
 from pipelines.spark_session import get_spark  # noqa: E402
 
@@ -118,25 +119,12 @@ def iqr_outliers(df, n):
     return result
 
 
-def domain_rules(df):
-    """Pravila domena: (opis, uslov koji oznacava neispravan red)."""
-    rules = [(f"{c} <= 0", F.col(c) <= 0)
-             for c in ("distance_km", "weight_kg", "pallets", "est_duration_h") if has(df, c)]
-    if has(df, "planned_departure_h"):
-        col = F.col("planned_departure_h")
-        rules.append(("planned_departure_h van [0, 24)", (col < 0) | (col >= 24)))
-    if has(df, "weight_kg", "pallets"):
-        per_pallet = F.when(F.col("pallets") > 0, F.col("weight_kg") / F.col("pallets"))
-        rules.append(("težina po paleti van [100, 1500] kg", (per_pallet < 100) | (per_pallet > 1500)))
-    return rules
-
-
 def domain_checks(df, n):
     rules = domain_rules(df)
     if not rules:
         return []
-    row = df.agg(*[count_where(cond).alias(f"r{i}") for i, (_, cond) in enumerate(rules)]).first()
-    return [(name, row[f"r{i}"], share(row[f"r{i}"], n)) for i, (name, _) in enumerate(rules)]
+    row = df.agg(*[count_where(cond).alias(f"r{i}") for i, (_, _, cond) in enumerate(rules)]).first()
+    return [(label, row[f"r{i}"], share(row[f"r{i}"], n)) for i, (_, label, _) in enumerate(rules)]
 
 
 def constant_columns(df):
@@ -315,16 +303,14 @@ def compare_with_truth(df, truth, outliers, dups):
     def missing(c):
         return is_missing(c, types[c]) if has(df, c) else None
 
-    def condition(column, build):
-        return build(F.col(column)) if has(df, column) else None
-
+    domain = {key: cond for key, _, cond in domain_rules(df)}
     conditions = {
         "missing_weight_kg": missing("weight_kg"),
         "missing_dest_city": missing("dest_city"),
         "extreme_weight_kg": (F.col("weight_kg") > outliers["weight_kg"]["high"]
                               if "weight_kg" in outliers else None),
-        "negative_distance_km": condition("distance_km", lambda c: c <= 0),
-        "departure_over_24h": condition("planned_departure_h", lambda c: (c < 0) | (c >= 24)),
+        "negative_distance_km": domain.get("distance_km<=0"),
+        "departure_over_24h": domain.get("departure_outside_0_24"),
     }
     rows = []
     for name, info in truth["errors"].items():

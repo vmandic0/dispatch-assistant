@@ -2,7 +2,7 @@
 # Spark zahteva Java 17 ili 21 (na Mac-u: brew install openjdk@17).
 
 # Podaci i analiza
-pandas==3.1.2
+pandas==2.3.3
 numpy==2.5.5
 pyarrow==26.0.1
 openpyxl==3.1.5

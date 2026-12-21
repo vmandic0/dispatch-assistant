@@ -1,0 +1,14 @@
+feature,category,n_tours,change_rate
+distance_km,<50,1003,0.1715
+distance_km,50-150,3325,0.1949
+distance_km,150-250,2941,0.2074
+distance_km,>250,1741,0.2074
+n_stops,1,1727,0.1702
+n_stops,2,1814,0.1985
+n_stops,3,1877,0.2083
+n_stops,4,1783,0.2137
+n_stops,5,1809,0.2018
+weight_kg,Q1 (<= 7049),2251,0.1493
+weight_kg,Q2 (<= 9194),2247,0.194
+weight_kg,Q3 (<= 11459),2252,0.2087
+weight_kg,Q4 (> 11459),2260,0.2429

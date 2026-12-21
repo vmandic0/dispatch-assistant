@@ -1,0 +1,23 @@
+# Fiksirane verzije (proverene 21.12.2026). Preporuceni Python: 3.11 ili 3.12.
+# Spark zahteva Java 17 ili 21 (na Mac-u: brew install openjdk@17).
+
+# Podaci i analiza
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+openpyxl==3.1.5
+rapidfuzz==4.0.1
+matplotlib==3.11.2
+
+# Spark / SparkML
+pyspark==4.3.0
+
+# Agent, telemetrija, interfejs
+smolagents==1.26.1
+ollama==0.6.5
+arize-phoenix==23.2.0
+openinference-instrumentation-smolagents==0.1.57
+gradio==6.34.0
+
+# Testovi
+pytest==9.2.0

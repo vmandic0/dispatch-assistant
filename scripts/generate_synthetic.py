@@ -8,11 +8,15 @@ Izlaz (u data/synthetic/):
   trucks.csv   - sifrarnik kamiona (16)
   drivers.csv  - sifrarnik vozaca (16, jedan vozac po kamionu)
   tours.csv    - ture sa dodelom narucioca (client_truck) i dispecerovom konacnom dodelom (final_truck)
+  Samo uz --dirty:
+  tours_dirty.csv      - kopija tours.csv sa namerno ubacenim greskama
+  injected_errors.json - tacan spisak ubacenih gresaka
 
 Pokretanje:
-  python scripts/generate_synthetic.py --days 730 --seed 42
+  python scripts/generate_synthetic.py --days 730 --seed 42 [--dirty]
 """
 import argparse
+import json
 import os
 from datetime import date, datetime, timedelta
 
@@ -156,11 +160,56 @@ def generate(days, seed):
     return trucks, drivers, tours
 
 
+def inject_errors(tours, seed):
+    """Vraca kopiju tabele sa poznatim greskama i spisak sta je gde ubaceno.
+
+    Svaki red dobija najvise jednu vrstu greske, da bi brojevi mogli tacno da se provere.
+    """
+    rng = np.random.default_rng(seed)
+    dirty = tours.copy().reset_index(drop=True)
+    free = set(range(len(dirty)))
+
+    def take(k, allowed=None):
+        pool = sorted(free if allowed is None else free & allowed)
+        idx = sorted(int(i) for i in rng.choice(pool, size=k, replace=False))
+        free.difference_update(idx)
+        return idx
+
+    # x10 se primenjuje samo na teze ture, da rezultat sigurno bude ekstreman
+    heavy = set(np.flatnonzero(dirty["weight_kg"] >= dirty["weight_kg"].median()).tolist())
+    rows = {
+        "extreme_weight_kg": take(10, heavy),
+        "missing_weight_kg": take(round(0.02 * len(dirty))),
+        "missing_dest_city": take(round(0.01 * len(dirty))),
+        "negative_distance_km": take(5),
+        "departure_over_24h": take(5),
+        "duplicate_rows": take(30),
+    }
+
+    dirty.loc[rows["extreme_weight_kg"], "weight_kg"] *= 10
+    dirty.loc[rows["missing_weight_kg"], "weight_kg"] = np.nan
+    dirty.loc[rows["missing_dest_city"], "dest_city"] = None
+    dirty.loc[rows["negative_distance_km"], "distance_km"] *= -1
+    dirty.loc[rows["departure_over_24h"], "planned_departure_h"] = rng.uniform(24.5, 30, size=5).round(2)
+    dirty = pd.concat([dirty, dirty.loc[rows["duplicate_rows"]]], ignore_index=True)
+
+    errors = {
+        "seed": seed,
+        "rows_clean": len(tours),
+        "rows_dirty": len(dirty),
+        "errors": {name: {"count": len(idx),
+                          "shipment_ids": [int(x) for x in tours["shipment_id"].iloc[idx]]}
+                   for name, idx in rows.items()},
+    }
+    return dirty, errors
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=730, help="broj radnih dana (default 730)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default=os.path.join("data", "synthetic"))
+    ap.add_argument("--dirty", action="store_true", help="dodatno upisi kopiju sa ubacenim greskama")
     args = ap.parse_args()
 
     trucks, drivers, tours = generate(args.days, args.seed)
@@ -169,6 +218,14 @@ def main():
     drivers.to_csv(os.path.join(args.out, "drivers.csv"), index=False)
     tours.to_csv(os.path.join(args.out, "tours.csv"), index=False)
     print(f"Ture: {len(tours)}, udeo izmena: {tours['changed'].mean():.1%}, izlaz: {args.out}")
+
+    if args.dirty:
+        dirty, errors = inject_errors(tours, args.seed)
+        dirty.to_csv(os.path.join(args.out, "tours_dirty.csv"), index=False)
+        with open(os.path.join(args.out, "injected_errors.json"), "w", encoding="utf-8") as f:
+            json.dump(errors, f, indent=2)
+        counts = ", ".join(f"{name}={e['count']}" for name, e in errors["errors"].items())
+        print(f"Ubacene greske: {counts}")
 
 
 if __name__ == "__main__":

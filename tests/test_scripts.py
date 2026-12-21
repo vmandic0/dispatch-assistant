@@ -1,7 +1,9 @@
 """Osnovni testovi za generator i anonimizaciju (pokretanje: pytest)."""
+import json
 import os
 import sys
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -37,6 +39,36 @@ def test_generator_no_overload_and_no_overlap():
 def test_changed_flag_consistent():
     _, _, tours = gen.generate(days=20, seed=2)
     assert (tours["changed"] == (tours["client_truck"] != tours["final_truck"])).all()
+
+
+def test_dirty_option_injects_expected_errors(tmp_path, monkeypatch):
+    argv = ["generate_synthetic.py", "--days", "40", "--seed", "3", "--dirty", "--out", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    gen.main()
+
+    clean = pd.read_csv(tmp_path / "tours.csv")
+    dirty = pd.read_csv(tmp_path / "tours_dirty.csv")
+    errors = json.loads((tmp_path / "injected_errors.json").read_text())["errors"]
+    unique = dirty.drop_duplicates()
+
+    expected = {
+        "missing_weight_kg": round(0.02 * len(clean)),
+        "missing_dest_city": round(0.01 * len(clean)),
+        "duplicate_rows": 30,
+        "extreme_weight_kg": 10,
+        "negative_distance_km": 5,
+        "departure_over_24h": 5,
+    }
+    assert {name: e["count"] for name, e in errors.items()} == expected
+    assert unique["weight_kg"].isna().sum() == expected["missing_weight_kg"]
+    assert unique["dest_city"].isna().sum() == expected["missing_dest_city"]
+    assert len(dirty) - len(unique) == 30
+    assert len(dirty) == len(clean) + 30
+    assert (unique["distance_km"] < 0).sum() == 5
+    assert (unique["planned_departure_h"] > 24).sum() == 5
+    extreme = unique[unique["shipment_id"].isin(errors["extreme_weight_kg"]["shipment_ids"])]
+    original = clean.set_index("shipment_id").loc[extreme["shipment_id"], "weight_kg"]
+    assert np.allclose(extreme["weight_kg"].values, original.values * 10)
 
 
 def test_mapping_is_outside_repo_and_stable(tmp_path, monkeypatch):

@@ -20,15 +20,15 @@ import sys
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from pyspark.sql import functions as F  # noqa: E402
+import matplotlib.pyplot as plt
+from pyspark.sql import functions as F
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from pipelines.cleaning import domain_rules  # noqa: E402
-from pipelines.io import load_tours  # noqa: E402
-from pipelines.spark_session import get_spark  # noqa: E402
+from pipelines.cleaning import domain_rules
+from pipelines.io import load_tours
+from pipelines.spark_session import get_spark
 
 IMAGES = os.path.join(ROOT, "images")
 NUMERIC_TYPES = ("tinyint", "smallint", "int", "bigint", "float", "double", "decimal")

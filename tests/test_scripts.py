@@ -8,8 +8,8 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
-import anonymize_executions as anon  # noqa: E402
-import generate_synthetic as gen  # noqa: E402
+import anonymize_executions as anon
+import generate_synthetic as gen
 
 
 def test_normalize_headers():

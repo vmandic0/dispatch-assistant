@@ -14,10 +14,10 @@ from pyspark.sql import functions as F
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from pipelines import analytics  # noqa: E402
-from pipelines.cleaning import clean_tours, deduplicate  # noqa: E402
-from pipelines.io import load_tours  # noqa: E402
-from pipelines.spark_session import get_spark  # noqa: E402
+from pipelines import analytics
+from pipelines.cleaning import clean_tours, deduplicate
+from pipelines.io import load_tours
+from pipelines.spark_session import get_spark
 
 # Svaka funkcija prima (dedup, clean); vecini treba samo ocisceni skup
 PIPELINES = {

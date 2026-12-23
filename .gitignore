@@ -12,6 +12,7 @@ __pycache__/
 data/raw/
 data/snapshots/
 data/synthetic/
+data/models/
 mapping_private.json
 *.xlsx
 *.xls

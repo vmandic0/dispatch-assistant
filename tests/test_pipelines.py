@@ -9,21 +9,13 @@ from pyspark.sql.types import StructField, StructType
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, ROOT)
 
-from pipelines import analytics  # noqa: E402
-from pipelines.cleaning import clean_tours, deduplicate  # noqa: E402
-from pipelines.io import TOUR_TYPES, load_tours  # noqa: E402
-from pipelines.spark_session import get_spark  # noqa: E402
+from pipelines import analytics
+from pipelines.cleaning import clean_tours, deduplicate
+from pipelines.io import TOUR_TYPES, load_tours
 
 COLUMNS = ["shipment_id", "date", "dest_city", "distance_km", "weight_kg", "pallets",
            "client_truck", "final_truck", "changed", "day_of_week", "month"]
 MON, TUE = date(2024, 1, 1), date(2024, 2, 6)
-
-
-@pytest.fixture(scope="session")
-def spark():
-    session = get_spark("tura-testovi")
-    yield session
-    session.stop()
 
 
 @pytest.fixture(scope="session")

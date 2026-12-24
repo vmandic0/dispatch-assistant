@@ -5,8 +5,8 @@ VAZNO: podaci su izmisljeni i sluze iskljucivo za razvoj dok pravi podaci ne sti
 Ne sme se zakljucivati nista o stvarnim turama iz rezultata dobijenih na ovim podacima.
 
 Izlaz (u data/synthetic/):
-  trucks.csv   - sifrarnik kamiona (16)
-  drivers.csv  - sifrarnik vozaca (16, jedan vozac po kamionu)
+  trucks.csv   - sifrarnik kamiona (16): tip FLAT1/2/3, paletna mesta, nosivost
+  drivers.csv  - sifrarnik vozaca (16, jedan vozac po kamionu): mesto stanovanja, can_stay_home
   tours.csv    - ture sa dodelom narucioca (client_truck) i dispecerovom konacnom dodelom (final_truck)
   Samo uz --dirty:
   tours_dirty.csv      - kopija tours.csv sa namerno ubacenim greskama
@@ -31,28 +31,54 @@ CITIES = {
     "Krupanj": 140, "Kraljevo": 175, "Uzice": 200, "Leskovac": 280, "Pozarevac": 70,
     "Beograd": 15, "Sombor": 170, "Vranje": 340,
 }
+
+# Pravila dodele: glavno ogranicenje su paletna mesta; nosivost je meka granica
+# (do WEIGHT_TOLERANCE puta nosivosti se tolerise).
+TRUCK_TYPES = {"FLAT1": (12, 7000), "FLAT2": (14, 9000), "FLAT3": (16, 11000)}  # (paletna mesta, nosivost kg)
+WEIGHT_TOLERANCE = 1.10
+CLIENT_CAREFUL_SHARE = 0.70   # udeo dodela naruciocu koje paze na kapacitet i zauzetost
+RANDOM_CHANGE_SHARE = 0.08    # udeo tura koje se menjaju bez posebnog razloga
+N_CAN_STAY_HOME = 2   # samo odredjeni vozaci smeju da ostanu kod kuce
 HOME_CITIES = ["Beograd", "Pancevo", "Smederevo", "Sabac", "Valjevo", "Novi Sad", "Pozarevac", "Kragujevac"]
 
 
 def make_trucks(rng):
-    """16 kamiona sa razlicitom nosivoscu i brojem paleta."""
-    types = [("mali", 6000, 10), ("srednji", 9000, 14), ("veliki", 13000, 18), ("sleper", 24000, 33)]
+    """16 kamiona tipa FLAT1/FLAT2/FLAT3 (12/14/16 paletnih mesta) sa razlicitom nosivoscu."""
+    names = list(TRUCK_TYPES)
     rows = []
     for i in range(1, 17):
-        # prva 3 kamiona su uvek sleperi, da svaka tura ima bar jedan dovoljno velik kamion
-        t, kg, pal = types[3] if i <= 3 else types[rng.integers(0, len(types))]
+        # prva 3 kamiona su uvek FLAT3, da svaka tura ima bar jedan dovoljno velik kamion
+        t = "FLAT3" if i <= 3 else names[rng.integers(0, len(names))]
+        spots, kg = TRUCK_TYPES[t]
         rows.append({"truck_id": f"T{i:02d}", "truck_type": t, "capacity_kg": kg,
-                     "capacity_pal": pal, "driver_id": f"D{i:02d}", "active": True})
+                     "pallet_spots": spots, "driver_id": f"D{i:02d}", "active": True})
     return pd.DataFrame(rows)
 
 
 def make_drivers(rng, trucks):
+    """Vozaci sa mestom stanovanja; tacno N_CAN_STAY_HOME vozaca sme da ostane kod kuce."""
+    can_stay = set(rng.choice(len(trucks), size=N_CAN_STAY_HOME, replace=False).tolist())
     rows = []
-    for _, t in trucks.iterrows():
+    for k, (_, t) in enumerate(trucks.iterrows()):
         rows.append({"driver_id": t["driver_id"],
                      "home_city": str(rng.choice(HOME_CITIES)),
-                     "can_overnight_home": bool(rng.random() < 0.15)})
+                     "can_stay_home": k in can_stay})
     return pd.DataFrame(rows)
+
+
+def pick_replacement(options, km, spots, rng):
+    """Bira zamenski kamion medju slobodnim kamionima koji odgovaraju turi.
+
+    Sa verovatnocom 0.5 uzima kamion sa najmanje paletnih mesta koji odgovara (cuva velike kamione),
+    uz izjednacenje po manjoj kilometrazi. Inace bira nasumicno, ali kamioni sa manje kilometara od
+    pocetka meseca imaju vecu verovatnocu (ravnomerna kilometraza na kraju meseca).
+    """
+    if rng.random() < 0.5:
+        return min(options, key=lambda x: (spots[x], km[x], x))
+    values = np.array([km[x] for x in options], dtype=float)
+    scale = max(100.0, float(np.std(list(km.values()))))
+    weights = np.exp(-(values - np.mean(list(km.values()))) / scale)
+    return str(rng.choice(options, p=weights / weights.sum()))
 
 
 def intervals_overlap(a_start, a_end, b_start, b_end):
@@ -64,9 +90,16 @@ def generate(days, seed):
     trucks = make_trucks(rng)
     drivers = make_drivers(rng, trucks)
     truck_ids = trucks["truck_id"].tolist()
-    cap = trucks.set_index("truck_id")[["capacity_kg", "capacity_pal"]].to_dict("index")
+    cap = trucks.set_index("truck_id")[["capacity_kg", "pallet_spots"]].to_dict("index")
+    spots = {tid: c["pallet_spots"] for tid, c in cap.items()}
+
+    def fits(t, tid):
+        """Paletna mesta su stroga granica; tezina do 10% preko nosivosti se tolerise."""
+        return t["pallets"] <= spots[tid] and t["weight_kg"] <= WEIGHT_TOLERANCE * cap[tid]["capacity_kg"]
+
     city_names = list(CITIES)
-    max_cap_kg = float(trucks['capacity_kg'].max())
+    km_month = {tid: 0.0 for tid in truck_ids}   # km po kamionu od pocetka meseca (do prethodnog dana)
+    current_month = None
 
     rows = []
     start = date(2024, 1, 1)
@@ -78,6 +111,9 @@ def generate(days, seed):
         if d.weekday() == 6:  # nedelja se preskace
             continue
         produced_days += 1
+        if (d.year, d.month) != current_month:   # nova kilometraza na pocetku meseca
+            current_month = (d.year, d.month)
+            km_month = {tid: 0.0 for tid in truck_ids}
         # Mesecni uticaj: leti vise tura.
         base = 10 + (4 if d.month in (6, 7, 8) else 0)
         n = int(np.clip(rng.normal(base + 2, 2.5), 10, 20))
@@ -86,8 +122,8 @@ def generate(days, seed):
             city = str(rng.choice(city_names))
             dist = int(CITIES[city] * rng.uniform(0.9, 1.4) + 10)
             stops = int(rng.integers(1, 6))
-            pal = int(np.clip(rng.normal(14 + stops, 5), 4, 33))
-            weight = float(round(min(pal * rng.uniform(420, 720), max_cap_kg), 3))
+            pal = int(np.clip(rng.normal(8 + stops, 3), 3, max(spots.values())))
+            weight = float(round(pal * rng.uniform(420, 720), 3))
             depart = float(np.clip(rng.normal(8, 3.5), 2, 17))     # sat polaska
             duration = dist / 55 * 1.6 + stops * 0.6                # sati
             shipment_no += int(rng.integers(1, 9))
@@ -102,14 +138,13 @@ def generate(days, seed):
         client_busy = {tid: [] for tid in truck_ids}
         for t, w in zip(day_tours, arrival_wave):
             s0, e0 = t["planned_departure_h"], t["planned_departure_h"] + t["est_duration_h"]
-            fits = [x for x in truck_ids
-                    if t["weight_kg"] <= cap[x]["capacity_kg"] and t["pallets"] <= cap[x]["capacity_pal"]]
-            free = [x for x in fits if not any(intervals_overlap(s0, e0, bs, be) for bs, be in client_busy[x])]
+            suitable = [x for x in truck_ids if fits(t, x)]
+            free = [x for x in suitable if not any(intervals_overlap(s0, e0, bs, be) for bs, be in client_busy[x])]
             # Narucilac uglavnom vodi racuna o nosivosti i zauzetosti, ali ne uvek
-            if free and rng.random() < 0.85:
+            if free and rng.random() < CLIENT_CAREFUL_SHARE:
                 pool = free
-            elif fits and rng.random() < 0.5:
-                pool = fits
+            elif suitable and rng.random() < 0.5:
+                pool = suitable
             else:
                 pool = truck_ids
             pick = str(rng.choice(pool))
@@ -122,23 +157,19 @@ def generate(days, seed):
         for t in day_tours:
             s, e = t["planned_departure_h"], t["planned_departure_h"] + t["est_duration_h"]
             tid = t["client_truck"]
-            too_heavy = t["weight_kg"] > cap[tid]["capacity_kg"] or t["pallets"] > cap[tid]["capacity_pal"]
+            too_big = not fits(t, tid)
             clash = any(intervals_overlap(s, e, bs, be) for bs, be in busy[tid])
-            random_change = rng.random() < 0.05
+            random_change = rng.random() < RANDOM_CHANGE_SHARE
             final = tid
-            if too_heavy or clash or random_change:
-                options = [x for x in truck_ids
-                           if t["weight_kg"] <= cap[x]["capacity_kg"] and t["pallets"] <= cap[x]["capacity_pal"]
+            if too_big or clash or random_change:
+                options = [x for x in truck_ids if fits(t, x)
                            and not any(intervals_overlap(s, e, bs, be) for bs, be in busy[x])]
                 if options:
-                    # Preferira najmanji dovoljno veliki kamion (cuva velike za velike ture)
-                    options.sort(key=lambda x: cap[x]["capacity_kg"])
-                    final = options[0] if rng.random() < 0.7 else str(rng.choice(options))
+                    final = pick_replacement(options, km_month, spots, rng)
                 else:
                     # Nema slobodnog kamiona: uzima kamion koji staje i najranije zavrsava prethodnu turu,
                     # a polazak se pomera iza njegovog kraja (realno: tura kasni, ne preklapa se).
-                    fit = [x for x in truck_ids
-                           if t["weight_kg"] <= cap[x]["capacity_kg"] and t["pallets"] <= cap[x]["capacity_pal"]]
+                    fit = [x for x in truck_ids if fits(t, x)]
                     final = min(fit, key=lambda x: max([be for _, be in busy[x]] or [0]))
                     free_at = max([be for _, be in busy[final]] or [0])
                     t["planned_departure_h"] = round(max(s, free_at), 2)
@@ -149,6 +180,10 @@ def generate(days, seed):
             t["is_double"] = len(busy[final]) > 1
             t["synthetic"] = True
             rows.append(t)
+
+        # kilometraza se azurira tek na kraju dana, da odluke koriste samo prethodne dane
+        for t in day_tours:
+            km_month[t["final_truck"]] += t["distance_km"]
 
     tours = pd.DataFrame(rows)
     tours["day_of_week"] = pd.to_datetime(tours["date"]).dt.dayofweek

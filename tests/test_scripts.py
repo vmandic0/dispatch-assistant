@@ -26,14 +26,54 @@ def test_whitelist_drops_sensitive_columns():
 def test_generator_no_overload_and_no_overlap():
     trucks, drivers, tours = gen.generate(days=40, seed=1)
     m = tours.merge(trucks, left_on="final_truck", right_on="truck_id")
-    assert (m["weight_kg"] <= m["capacity_kg"]).all()
-    assert (m["pallets"] <= m["capacity_pal"]).all()
+    assert (m["pallets"] <= m["pallet_spots"]).all()                                # strogo ogranicenje
+    assert (m["weight_kg"] <= gen.WEIGHT_TOLERANCE * m["capacity_kg"]).all()        # meka granica
     for _, g in tours.groupby("date"):
         for _, h in g.groupby("final_truck"):
             h = h.sort_values("planned_departure_h")
             start = h["planned_departure_h"].values
             end = (h["planned_departure_h"] + h["est_duration_h"]).values
             assert all(start[i] >= end[i - 1] - 1e-6 for i in range(1, len(h)))
+
+
+def test_truck_and_driver_tables():
+    trucks, drivers, _ = gen.generate(days=5, seed=1)
+    types = {"FLAT1": 12, "FLAT2": 14, "FLAT3": 16}
+    assert set(trucks["truck_type"]) <= set(types)
+    assert (trucks["pallet_spots"] == trucks["truck_type"].map(types)).all()
+    assert len(trucks) == len(drivers) == 16
+    assert drivers["can_stay_home"].sum() == 2
+    assert drivers["home_city"].notna().all()
+
+
+def test_soft_weight_limit_is_used():
+    # tezina do 10% preko nosivosti se tolerise: u podacima postoje ture preko nosivosti, ali ne preko granice
+    trucks, _, tours = gen.generate(days=200, seed=4)
+    m = tours.merge(trucks, left_on="final_truck", right_on="truck_id")
+    assert (m["weight_kg"] > m["capacity_kg"]).any()
+    assert (m["weight_kg"] <= 1.1 * m["capacity_kg"]).all()
+
+
+def test_changed_share_is_about_twenty_percent():
+    _, _, tours = gen.generate(days=200, seed=5)
+    assert 0.15 < tours["changed"].mean() < 0.26
+
+
+def test_replacement_prefers_trucks_with_fewer_km():
+    options = ["T01", "T02"]
+    spots = {"T01": 14, "T02": 14}           # isti tip, pa odlucuje kilometraza
+    km = {"T01": 0.0, "T02": 3000.0}
+    rng = np.random.default_rng(0)
+    picks = [gen.pick_replacement(options, km, spots, rng) for _ in range(400)]
+    assert picks.count("T01") / len(picks) > 0.85
+
+
+def test_replacement_prefers_smaller_sufficient_truck_when_km_equal():
+    spots = {"T01": 16, "T02": 12}
+    km = {"T01": 0.0, "T02": 0.0}
+    rng = np.random.default_rng(0)
+    picks = [gen.pick_replacement(["T01", "T02"], km, spots, rng) for _ in range(400)]
+    assert picks.count("T02") > picks.count("T01")
 
 
 def test_changed_flag_consistent():

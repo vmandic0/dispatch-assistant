@@ -14,8 +14,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_PATH = ROOT / "data" / "prep" / "rag_index.npz"
-DEFAULT_EMBED_MODEL = "nomic-embed-text"
-DEFAULT_THRESHOLD = 0.55
+DEFAULT_EMBED_MODEL = "bge-m3"
+DEFAULT_THRESHOLD = 0.60
 TIMEOUT_S = 120
 
 
@@ -87,7 +87,7 @@ def load_index(path=INDEX_PATH):
 def search(query, k=4, threshold=None, index_path=INDEX_PATH):
     """Najvise k delova sa slicnoscu >= threshold, od najslicnijeg; prazna lista znaci "nije pronadjeno".
 
-    threshold: ako nije dat, cita se RAG_THRESHOLD iz .env, inace 0.55.
+    threshold: ako nije dat, cita se RAG_THRESHOLD iz .env, inace 0.60.
     """
     if not query.strip():
         return []
@@ -108,7 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description="Rucna proba RAG pretrage.")
     parser.add_argument("--query", required=True)
     parser.add_argument("--k", type=int, default=4)
-    parser.add_argument("--threshold", type=float, help="podrazumevano RAG_THRESHOLD iz .env ili 0.55")
+    parser.add_argument("--threshold", type=float, help="podrazumevano RAG_THRESHOLD iz .env ili 0.60")
     args = parser.parse_args()
     try:
         results = search(args.query, args.k, args.threshold)

@@ -17,8 +17,8 @@ Dispečer uvek potvrđuje predlog pre nego što se išta unese u portal. Agent n
 |---|---|
 | `phase1/` | sveske i skripte: kvalitet podataka, EDA, Spark analiza, SparkML |
 | `pipelines/` | Spark pipeline-ovi kao funkcije u Python modulima |
-| `prep/` | mala SQLite baza i tekstualni dokumenti za RAG (agent radi nad njima) |
-| `agent/` | alati, RAG kod, skripta za indeksiranje, Gradio aplikacija |
+| `prep/` | mala SQLite baza, tekstualni dokumenti za RAG, skripta za indeksiranje i pretraga (agent radi nad njima) |
+| `agent/` | alati i Gradio aplikacija |
 | `evaluation/` | evaluacioni skup i skripte za eksperimente |
 | `images/` | grafikoni i snimci ekrana za dokumentaciju |
 | `scripts/` | pomoćne skripte (generator sintetičkih podataka, anonimizacija) |
@@ -55,7 +55,7 @@ pip install -r requirements.txt
 
 # 3) Ollama i modeli (https://ollama.com)
 ollama pull qwen2.5:3b          # lokalni model za agenta (mali, staje u 8 GB)
-ollama pull nomic-embed-text    # embedding model za RAG
+ollama pull bge-m3              # embedding model za RAG
 
 # 4) Lokalna podešavanja i privatni folder (van repozitorijuma)
 cp .env.example .env
@@ -68,7 +68,7 @@ mkdir -p ~/tura-podaci/raw
 2. Anonimizacija pravog izvoza: `python scripts/anonymize_executions.py ~/tura-podaci/raw/executions_YYYY-MM-DD_HHMM.xlsx`
 3. Faza 1 (Spark analiza i SparkML): sveske u `phase1/`
 4. Priprema za agenta (SQLite baza i dokumenta): skripte u `prep/`
-5. Indeksiranje RAG-a (jednom, unapred): skripta u `agent/`
+5. Indeksiranje RAG-a (jednom, unapred): `python prep/build_index.py`
 6. Phoenix telemetrija: `phoenix serve` (proveriti u dokumentaciji za instaliranu verziju)
 7. Agent (Gradio, `share=False`): `python agent/app.py`
 8. Evaluacija: skripte u `evaluation/`

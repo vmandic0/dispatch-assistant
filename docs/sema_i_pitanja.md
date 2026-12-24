@@ -12,6 +12,12 @@ Stavke označene sa **(proveriti)** čekaju potvrdu.
 - Utovar i razduženje su uvek u istom magacinu (Batajnica), pa su kolone o utovaru konstantne.
 - Portal čuva samo trenutno stanje (kartica *Izvršenje* prikazuje samo status „On route“); istorija mora iz sveski, mejlova i dnevnih snimaka.
 
+### Pravila dodele (od dispečera)
+
+1. **Paletna mesta su glavno ograničenje.** Tip kamiona određuje broj mesta: FLAT1 = 12, FLAT2 = 14, FLAT3 = 16. Tura ne može na kamion sa manje paletnih mesta nego paleta. **Nosivost je meka granica:** tolerišu se manja prekoračenja (u generatoru do 10%), a veliko prekoračenje se menja.
+2. **Ravnomerna kilometraža.** Na kraju meseca kilometraža vozača i kamiona treba da bude ujednačena, pa se pri zameni daje prednost kamionu (i vozaču) sa manje pređenih km od početka meseca.
+3. **Ostanak kod kuće.** Samo određeni vozači smeju da ostanu kod kuće (polje `moze_kuci`; u podacima `can_stay_home`), uz mesto stanovanja (`home_city`). Generator ovo pravilo samo beleži u šifarniku; ne utiče na dodelu tura.
+
 ## 2. Jedinica posmatranja
 
 Jedan red = jedna tura (shipment).
@@ -31,13 +37,17 @@ Prijava, polazak, kašnjenja, kompletirana isporuka, vremena prihvatanja i komun
 **Zašto:** pune se tek posle dodele; njihovo korišćenje bi bilo curenje podataka iz budućnosti.
 
 ### Šifrarnik kamiona i vozača (popunjava dispečer)
-Kamion: truck_id, tip, nosivost (kg), broj paleta, vozač, aktivan.
-Vozač: driver_id, grad stanovanja (samo grad), „može da prenoći kod kuće“ **(proveriti koliko vozača i koliko često)**.
+Kamion (`trucks.csv`): truck_id, truck_type (FLAT1/FLAT2/FLAT3), pallet_spots (12/14/16), capacity_kg, driver_id, active.
+Vozač (`drivers.csv`): driver_id, home_city (samo grad), can_stay_home (u sintetičkim podacima 2 od 16 vozača) **(proveriti koliko vozača i koliko često)**.
 
 ### Izvedeni atributi
 - opterećenost dana (broj tura prema 16 kamiona, broj duplih tura),
 - prethodna tura istog kamiona (grad poslednjeg istovara) preko prozor funkcije `lag` po kamionu; pazi na curenje podataka iz budućnosti,
-- iskorišćenost nosivosti (težina / nosivost).
+- iskorišćenost nosivosti (težina / nosivost) i paletnih mesta (`pallet_ratio`, `pallet_overflow`),
+- opterećenje kamiona naručioca tog dana (`client_truck_tours_that_day`, `overlaps_other_client_tour`),
+- kraj prethodne ture istog kamiona (`prev_end_city`, sati od kraja) i kilometraža od početka meseca (`truck_km_month_to_date`, `truck_km_vs_fleet_mean`, `driver_km_month_to_date`).
+
+Izvedeni atributi smeju da koriste samo dodelu naručioca i **konačne dodele prethodnih dana**; nikad podatke tekuće ili buduće ture.
 
 ## 4. Istraživačka pitanja
 
@@ -48,6 +58,7 @@ Vozač: driver_id, grad stanovanja (samo grad), „može da prenoći kod kuće�
 5. Da li je ruta stabilno vezana za isti kamion (koliko se ponavlja par ruta - kamion)?
 6. Može li model da predvidi izmenu i novi kamion bolje od referentnog modela?
 7. (ako podaci dozvole) Da li izmenjene ture češće kasne od neizmenjenih?
+8. Da li pri zameni kamion sa manje pređenih km od početka meseca ima veću verovatnoću da dobije turu?
 
 ## 5. Hipoteze i testovi (nacrt)
 
@@ -55,8 +66,9 @@ Vozač: driver_id, grad stanovanja (samo grad), „može da prenoći kod kuće�
 |---|---|
 | H1: izmena je češća kod težih tura | Mann-Whitney U (težina: izmenjene vs neizmenjene) |
 | H2: udeo izmena zavisi od dana u nedelji | hi-kvadrat test nezavisnosti |
-| H3: izmena je češća kad dodela naručioca premašuje nosivost kamiona | hi-kvadrat / Fisherov test |
+| H3: izmena je češća kad dodela naručioca premašuje broj paletnih mesta ili jako premašuje nosivost kamiona | hi-kvadrat / Fisherov test |
 | H4: udeo izmena raste sa brojem tura u danu | Spearmanova korelacija |
+| H5: kamion sa manje pređenih km od početka meseca ima veću verovatnoću da dobije turu (pri zameni) | poređenje km zamenskog kamiona sa prosekom flote (t-test / Mann-Whitney) |
 
 ## 6. Modeli (nacrt)
 

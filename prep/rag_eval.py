@@ -33,12 +33,20 @@ UNANSWERABLE = [
     "Zašto je tura od prošlog utorka prebačena na drugi kamion?",
     "Koliko je tura bilo 2019. godine?",
 ]
+# Pitanja potpuno van teme
+OFF_TOPIC = [
+    "Koji je dobar recept za picu?",
+    "Kako se završila sinoćna fudbalska utakmica?",
+    "Kako se piše petlja u Pythonu?",
+    "Ko je pobedio na izborima?",
+]
+MIN_HIT_SHARE = 7 / 8   # toliki udeo pitanja sa odgovorom prag mora da pogodi
 
 
-def evaluate(answerable_results, unanswerable_results, thresholds=THRESHOLDS):
-    """Za svaki prag: (prag, pogodaka, praznih, praznih_ili_prvi_je_NOT_FOUND_DOC).
+def evaluate(answerable_results, unanswerable_results, off_topic_results, thresholds=THRESHOLDS):
+    """Za svaki prag: (prag, pogodaka, praznih, praznih_van_teme, praznih_ili_prvi_je_NOT_FOUND_DOC).
 
-    answerable_results: lista (ocekivani_fajl, rezultati); unanswerable_results: lista rezultata.
+    answerable_results: lista (ocekivani_fajl, rezultati); ostale dve su liste rezultata.
     Rezultati su top-k bez praga.
     """
     rows = []
@@ -50,15 +58,19 @@ def evaluate(answerable_results, unanswerable_results, thresholds=THRESHOLDS):
         rest = [kept(results) for results in unanswerable_results]
         empty = sum(not r for r in rest)
         flagged = sum(not r or r[0]["file"] == NOT_FOUND_DOC for r in rest)
-        rows.append((threshold, hits, empty, flagged))
+        off_empty = sum(not kept(results) for results in off_topic_results)
+        rows.append((threshold, hits, empty, off_empty, flagged))
     return rows
 
 
-def suggest_threshold(rows, n_answerable, n_unanswerable):
-    """Prag sa najvecim prosekom udela pogodaka i udela praznih; od vise jednako dobrih uzima srednji."""
-    scores = [hits / n_answerable + empty / n_unanswerable for _, hits, empty, _ in rows]
-    best = [row[0] for row, score in zip(rows, scores) if score == max(scores)]
-    return best[len(best) // 2]
+def suggest_threshold(rows, n_answerable):
+    """Medju pragovima sa dovoljno pogodaka: najvise praznih (bez odgovora + van teme), pa najvisi prag.
+
+    Vraca None ako nijedan prag nema dovoljno pogodaka.
+    """
+    good = [(empty + off_empty, threshold) for threshold, hits, empty, off_empty, _ in rows
+            if hits >= MIN_HIT_SHARE * n_answerable]
+    return max(good)[1] if good else None
 
 
 def main():
@@ -66,20 +78,25 @@ def main():
         # prag -1 propusta sve, pa se svako pitanje salje modelu samo jednom
         answerable = [(expected, rag_search.search(q, K, -1.0)) for q, expected in ANSWERABLE]
         unanswerable = [rag_search.search(q, K, -1.0) for q in UNANSWERABLE]
+        off_topic = [rag_search.search(q, K, -1.0) for q in OFF_TOPIC]
     except rag_search.RagError as error:
         sys.exit(str(error))
 
     print("Najbolji pogodak po pitanju:")
-    questions = [q for q, _ in ANSWERABLE] + UNANSWERABLE
-    for question, results in zip(questions, [r for _, r in answerable] + unanswerable):
+    questions = [q for q, _ in ANSWERABLE] + UNANSWERABLE + OFF_TOPIC
+    for question, results in zip(questions, [r for _, r in answerable] + unanswerable + off_topic):
         print(f"  {results[0]['score']:.3f}  {results[0]['file']:36} {question}")
 
-    rows = evaluate(answerable, unanswerable)
-    n, m = len(ANSWERABLE), len(UNANSWERABLE)
-    print(f"\nprag | ima odgovor: očekivani u top-{K} | nema odgovora: prazno | prazno ili prvi {NOT_FOUND_DOC}")
-    for threshold, hits, empty, flagged in rows:
-        print(f"{threshold:.2f} | {hits}/{n} | {empty}/{m} | {flagged}/{m}")
-    print(f"\nPredloženi prag: {suggest_threshold(rows, n, m):.2f} (upisati kao RAG_THRESHOLD u .env)")
+    rows = evaluate(answerable, unanswerable, off_topic)
+    n, m, o = len(ANSWERABLE), len(UNANSWERABLE), len(OFF_TOPIC)
+    print(f"\nprag | ima odgovor: očekivani u top-{K} | nema odgovora: prazno | van teme: prazno | prazno ili prvi {NOT_FOUND_DOC}")
+    for threshold, hits, empty, off_empty, flagged in rows:
+        print(f"{threshold:.2f} | {hits}/{n} | {empty}/{m} | {off_empty}/{o} | {flagged}/{m}")
+    threshold = suggest_threshold(rows, n)
+    if threshold is None:
+        print(f"\nNijedan prag ne pogađa bar {MIN_HIT_SHARE:.0%} pitanja sa odgovorom; prag nije predložen.")
+    else:
+        print(f"\nPredloženi prag: {threshold:.2f} (upisati kao RAG_THRESHOLD u .env)")
 
 
 if __name__ == "__main__":

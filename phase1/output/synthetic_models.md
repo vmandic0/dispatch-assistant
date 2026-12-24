@@ -1,141 +1,217 @@
-# Modeli M1 i M2: synthetic
+# Modeli M1, M2 i M2b: synthetic
 
 > **SINTETIČKI PODACI, nalazi se ne odnose na stvarne ture**
 
-Efekti koje modeli pronalaze (npr. veza težine i izmene, uticaj opterećenja dana, zamena kamiona koji je preopterećen) **ugrađeni su u generator podataka**. Zato metrike ne govore ništa o stvarnim turama. Njihova svrha je da pokažu da pipeline radi od učitavanja do evaluacije; prave brojke dolaze tek sa pravim podacima.
+Efekti koje modeli pronalaze (veza težine i izmene, uticaj opterećenja dana, paletna mesta, ravnomerna kilometraža) **ugrađeni su u generator podataka**. Zato metrike ne govore ništa o stvarnim turama. Njihova svrha je da pokažu da pipeline radi od učitavanja do evaluacije; prave brojke dolaze tek sa pravim podacima.
 
-Izvor: `data/synthetic/tours.csv`; redova posle čišćenja: 9309.
+Izvor: `data/synthetic/tours.csv`; redova posle čišćenja: 9249.
 
-## Podela podataka
+## Podela podataka i izbor modela
 
-Podela je **vremenska**: prvih 80% datuma je trening (584 dana, do 2025-11-12, 7565 tura), poslednjih 20% je test (146 dana, 1744 tura).
+Podela je **vremenska**: prvih 80% datuma je trening (584 dana, do 2025-11-12, 7519 tura), poslednjih 20% je test (146 dana, 1730 tura).
 
 Razlog: model će se koristiti da predviđa buduće ture na osnovu prošlih. Nasumična podela bi mešala dane, pa bi model u treningu video ture iz istih dana (i iste nedelje i meseca) koje kasnije ocenjuje. Tako bi informacija iz budućnosti curila u trening i metrike bi bile preoptimistične.
 
-Udeo izmena: trening 20.2%, test 18.9%.
+**Izbor modela** (LogisticRegression ili RandomForest) radi se po **validaciji**: poslednjih 20% datuma treninga. Izabrani i ostali kandidati se zatim ponovo fituju na celom treningu, a test se računa tek posle izbora, pa nije korišćen za odlučivanje. Kriterijum: PR-AUC za M1, weighted F1 za M2 i M2b.
+
+Udeo izmena: trening 21.1%, test 18.2%.
 
 ## Prediktori
 
-Samo ono što je poznato kad naručilac pošalje turu: `dest_city`, `client_truck`, `client_driver`, `distance_km`, `n_stops`, `weight_kg`, `pallets`, `planned_departure_h`, `est_duration_h`, `day_of_week`, `month`, `day_tours`. Ishodi (`final_truck`, `final_driver`, `changed`) nisu prediktori. `day_tours` je broj tura tog dana (posle uklanjanja duplikata, pre ostalog čišćenja).
+**v1:** `dest_city`, `client_truck`, `client_driver`, `distance_km`, `n_stops`, `weight_kg`, `pallets`, `planned_departure_h`, `est_duration_h`, `day_of_week`, `month`, `day_tours`. `day_tours` je broj tura tog dana (posle uklanjanja duplikata, pre ostalog čišćenja).
 
-**Otvoreno pitanje za stvarne podatke:** kolona `is_double` (tura je druga tura istog kamiona u danu) nije korišćena kao prediktor, jer ne znamo da li je poznata u trenutku objave ture. Ona zavisi od konačne dodele, pa bi mogla da otkrije ishod.
+**v2** = v1 + atributi iz pravila dodele: `pallet_ratio`, `pallet_overflow`, `weight_ratio`, `client_truck_tours_that_day`, `overlaps_other_client_tour`, `prev_end_hours`, `truck_km_month_to_date`, `truck_km_vs_fleet_mean`, `driver_km_month_to_date`, `prev_end_city`. Računaju se samo iz dodele naručioca i iz **konačnih dodela prethodnih dana**; ishod tekuće ili budućih tura nikad ne ulazi (to proverava poseban test).
+
+Ishodi (`final_truck`, `final_driver`, `changed`) nisu prediktori. **Otvoreno pitanje za stvarne podatke:** kolona `is_double` nije korišćena, jer ne znamo da li je poznata u trenutku objave ture; ona zavisi od konačne dodele, pa bi mogla da otkrije ishod.
+
+**Drugo otvoreno pitanje:** `day_tours`, `client_truck_tours_that_day` i `overlaps_other_client_tour` pretpostavljaju da su sve ture tog dana poznate pre podele. Ako ture stižu u talasima i deli se posle svakog, ovi atributi smeju da koriste samo dotad pristigle ture.
 
 Sve transformacije (StringIndexer sa `handleInvalid="keep"`, OneHotEncoder, Imputer, VectorAssembler) su u jednom `ml.Pipeline`-u koji se fituje samo na treningu.
 
-## M1: da li će tura biti izmenjena
+## v1 atributi naspram v2 atributa (test)
 
-Metrike na testu; klasa „izmenjeno“ je pozitivna klasa.
+**Napomena:** v2 atributi prate pravila dodele koja su **ugrađena u generator** (paletna mesta, izbor zamene po kilometraži), pa je poboljšanje očekivano. Ono dokazuje da atributi hvataju pravila, a ne da bi isto važilo na stvarnim podacima.
+
+- M1 (pr_auc): 0.300 → 0.547, sa v2 bolje.
+- M2 (accuracy): 0.818 → 0.818, sa v2 praktično bez promene.
+- M2b (accuracy): 0.165 → 0.089, sa v2 lošije.
+
+Za M2, M2b očekivano poboljšanje **nije** dobijeno. Moguće objašnjenje (nije provereno): atributi v2 opisuju samo kamion naručioca, a za izbor zamene trebaju podaci o svakom kandidatu (da li je slobodan, koliko ima km), što traži model koji ocenjuje parove tura–kamion. Uz to je validacioni skup za M2b mali, pa je izbor modela nesiguran.
+
+**M1** (klasa „izmenjeno“):
+
+| model | atributi | izabrano po validaciji | pr_auc | recall | f1 |
+|---|---|---|---|---|---|
+| m1_baseline_never_changed | - | - | - | 0.000 | 0.000 |
+| m1_rf_v1 | v1 | rf | 0.300 | 0.394 | 0.314 |
+| m1_rf_v2 | v2 | rf | 0.547 | 0.476 | 0.521 |
+
+**M2** (konačni kamion, sve ture):
+
+| model | atributi | izabrano po validaciji | accuracy | top3_accuracy | accuracy_changed_only |
+|---|---|---|---|---|---|
+| m2_baseline_client_truck | - | - | 0.818 | - | 0.000 |
+| m2_baseline_dest_mode | - | - | 0.064 | - | 0.051 |
+| m2_logreg_v1 | v1 | logreg | 0.818 | 0.862 | 0.000 |
+| m2_logreg_v2 | v2 | logreg | 0.818 | 0.860 | 0.000 |
+
+**M2b** (konačni kamion, samo ture sa `changed = True`; verovatnoća kamiona naručioca je isključena, jer se konačni kamion tada sigurno razlikuje od njega):
+
+| model | atributi | izabrano po validaciji | accuracy | top3_accuracy |
+|---|---|---|---|---|
+| m2b_baseline_client_truck | - | - | 0.000 | - |
+| m2b_baseline_dest_mode | - | - | 0.083 | - |
+| m2b_rf_v1 | v1 | rf | 0.165 | 0.467 |
+| m2b_logreg_v2 | v2 | logreg | 0.089 | 0.330 |
+
+## Izbor po validaciji
+
+**M1:**
+
+| model | atributi | pr_auc (validacija) | izabran |
+|---|---|---|---|
+| m1_logreg_v1 | v1 | 0.307 |  |
+| m1_rf_v1 | v1 | 0.332 | da |
+| m1_logreg_v2 | v2 | 0.565 |  |
+| m1_rf_v2 | v2 | 0.569 | da |
+
+**M2:**
+
+| model | atributi | weighted_f1 (validacija) | izabran |
+|---|---|---|---|
+| m2_logreg_v1 | v1 | 0.767 | da |
+| m2_rf_v1 | v1 | 0.767 |  |
+| m2_logreg_v2 | v2 | 0.767 | da |
+| m2_rf_v2 | v2 | 0.767 |  |
+
+**M2b:**
+
+| model | atributi | weighted_f1 (validacija) | izabran |
+|---|---|---|---|
+| m2b_logreg_v1 | v1 | 0.119 |  |
+| m2b_rf_v1 | v1 | 0.142 | da |
+| m2b_logreg_v2 | v2 | 0.131 | da |
+| m2b_rf_v2 | v2 | 0.124 |  |
+
+## M1: detalji (v2, test)
 
 | model | roc_auc | pr_auc | precision | recall | f1 | accuracy |
 |---|---|---|---|---|---|---|
-| m1_baseline_never_changed | - | - | 0.000 | 0.000 | 0.000 | 0.811 |
-| m1_logreg | 0.688 | 0.349 | 0.323 | 0.559 | 0.409 | 0.696 |
-| m1_rf | 0.707 | 0.389 | 0.344 | 0.486 | 0.403 | 0.728 |
+| m1_baseline_never_changed | - | - | 0.000 | 0.000 | 0.000 | 0.818 |
+| m1_logreg_v2 | 0.773 | 0.541 | 0.446 | 0.565 | 0.499 | 0.793 |
+| m1_rf_v2 | 0.763 | 0.547 | 0.575 | 0.476 | 0.521 | 0.840 |
 
-**Zašto accuracy zavara:** klase su neuravnotežene, pa baseline koji uvek kaže „nije izmenjeno“ ima accuracy 0.811, a recall 0.000: ne pronalazi nijednu izmenu. Zato su glavne metrike PR-AUC, recall i F1 za klasu „izmenjeno“. ROC-AUC baseline-a je 0.5 po definiciji (konstantan rezultat). LogisticRegression i RandomForest koriste težine klasa (`weightCol`).
+**Zašto accuracy zavara:** klase su neuravnotežene, pa baseline koji uvek kaže „nije izmenjeno“ ima accuracy 0.818, a recall 0.000: ne pronalazi nijednu izmenu. Zato su glavne metrike PR-AUC, recall i F1 za klasu „izmenjeno“. LogisticRegression i RandomForest koriste težine klasa.
 
-Metrike na treningu (za poređenje i proveru prenaučenosti):
-
-| model | roc_auc | pr_auc | precision | recall | f1 | accuracy |
-|---|---|---|---|---|---|---|
-| m1_baseline_never_changed | - | - | 0.000 | 0.000 | 0.000 | 0.798 |
-| m1_logreg | 0.712 | 0.412 | 0.332 | 0.645 | 0.439 | 0.667 |
-| m1_rf | 0.816 | 0.578 | 0.440 | 0.671 | 0.531 | 0.761 |
-
-### Matrica konfuzije na testu: m1_rf
+### Matrica konfuzije na testu: m1_rf_v2
 
 |  | predviđeno: ne | predviđeno: da |
 |---|---|---|
-| stvarno: ne | 1110 | 305 |
-| stvarno: da | 169 | 160 |
+| stvarno: ne | 1304 | 111 |
+| stvarno: da | 165 | 150 |
 
-### Propuštene izmene (false negative), model m1_rf
+### Propuštene izmene (false negative), model m1_rf_v2
 
 Udeo stvarnih izmena koje model nije prepoznao, po grupama (test):
 
 | feature | category | positives | false_negatives | miss_rate |
 |---|---|---|---|---|
-| day_of_week | 0 | 63 | 38 | 0.603 |
-| day_of_week | 1 | 60 | 32 | 0.533 |
-| day_of_week | 2 | 61 | 33 | 0.541 |
-| day_of_week | 3 | 40 | 18 | 0.450 |
-| day_of_week | 4 | 57 | 23 | 0.404 |
-| day_of_week | 5 | 48 | 25 | 0.521 |
-| day_tours | 1: do 11 | 115 | 80 | 0.696 |
-| day_tours | 2: 12-14 | 163 | 74 | 0.454 |
-| day_tours | 3: 15+ | 51 | 15 | 0.294 |
-| distance_km | 1: <50 | 32 | 23 | 0.719 |
-| distance_km | 2: 50-150 | 118 | 60 | 0.508 |
-| distance_km | 3: 150-250 | 117 | 59 | 0.504 |
-| distance_km | 4: >250 | 62 | 27 | 0.435 |
-| weight_kg | 1: <= 7115 | 58 | 48 | 0.828 |
-| weight_kg | 2: <= 9284 | 78 | 44 | 0.564 |
-| weight_kg | 3: <= 11472 | 94 | 43 | 0.457 |
-| weight_kg | 4: > 11472 | 99 | 34 | 0.343 |
+| day_of_week | 0 | 38 | 18 | 0.474 |
+| day_of_week | 1 | 41 | 22 | 0.537 |
+| day_of_week | 2 | 58 | 38 | 0.655 |
+| day_of_week | 3 | 59 | 24 | 0.407 |
+| day_of_week | 4 | 60 | 36 | 0.600 |
+| day_of_week | 5 | 59 | 27 | 0.458 |
+| day_tours | 1: do 11 | 107 | 59 | 0.551 |
+| day_tours | 2: 12-14 | 134 | 71 | 0.530 |
+| day_tours | 3: 15+ | 74 | 35 | 0.473 |
+| distance_km | 1: <50 | 35 | 17 | 0.486 |
+| distance_km | 2: 50-150 | 104 | 46 | 0.442 |
+| distance_km | 3: 150-250 | 98 | 58 | 0.592 |
+| distance_km | 4: >250 | 78 | 44 | 0.564 |
+| weight_kg | 1: <= 4526 | 76 | 44 | 0.579 |
+| weight_kg | 2: <= 5851 | 56 | 26 | 0.464 |
+| weight_kg | 3: <= 7351 | 81 | 47 | 0.580 |
+| weight_kg | 4: > 7351 | 102 | 48 | 0.471 |
 
-## M2: koji će kamion biti konačno dodeljen
+## M2: detalji (v2, test)
 
 | model | accuracy | weighted_f1 | top3_accuracy | accuracy_changed_only | top3_accuracy_changed_only |
 |---|---|---|---|---|---|
-| m2_baseline_client_truck | 0.811 | 0.811 | - | 0.000 | - |
-| m2_baseline_dest_mode | 0.095 | 0.068 | - | 0.106 | - |
-| m2_logreg | 0.812 | 0.812 | 0.893 | 0.006 | 0.435 |
-| m2_rf | 0.811 | 0.808 | 0.882 | 0.033 | 0.374 |
+| m2_baseline_client_truck | 0.818 | 0.816 | - | 0.000 | - |
+| m2_baseline_dest_mode | 0.064 | 0.041 | - | 0.051 | - |
+| m2_logreg_v2 | 0.818 | 0.816 | 0.860 | 0.000 | 0.229 |
+| m2_rf_v2 | 0.818 | 0.816 | 0.859 | 0.000 | 0.225 |
 
-Kolone `*_changed_only` su računate samo nad turama gde je konačni kamion različit od kamiona naručioca (`changed = True`); tu se model zaista dokazuje, jer baseline „isti kamion“ tu nikad ne pogađa. Top-3 tačnost: da li je pravi kamion među tri najverovatnija (baseline-ovi daju samo jedan odgovor, pa nemaju top-3).
+Kolone `*_changed_only` su računate samo nad turama gde je konačni kamion različit od kamiona naručioca; tu se model zaista dokazuje, jer baseline „isti kamion“ tu nikad ne pogađa. Baseline-ovi daju samo jedan odgovor, pa nemaju top-3.
 
-Najbolji model (m2_logreg) ima tačnost 0.812, baseline „isti kamion“ 0.811 (razlika +0.001); po tačnosti model je praktično isti kao baseline (razlika manja od 0.01). Nad turama gde je dodela izmenjena tačnost modela je 0.006.
+Najbolji model (m2_logreg_v2) ima tačnost 0.818, baseline „isti kamion“ 0.818 (razlika +0.000); po tačnosti model je praktično isti kao baseline (razlika manja od 0.01). Nad turama gde je dodela izmenjena tačnost modela je 0.000.
 
-Metrike na treningu:
-
-| model | accuracy | weighted_f1 |
-|---|---|---|
-| m2_baseline_client_truck | 0.798 | 0.797 |
-| m2_baseline_dest_mode | 0.117 | 0.085 |
-| m2_logreg | 0.801 | 0.799 |
-| m2_rf | 0.794 | 0.789 |
-
-### 10 najčešćih grešaka (kamion naručioca → pogrešno predviđen kamion), model m2_logreg
+### 10 najčešćih grešaka (kamion naručioca → pogrešno predviđen kamion), model m2_logreg_v2
 
 Parovi gde je predviđeni kamion isti kao kamion naručioca znače propuštenu zamenu: model je ostavio dodelu naručioca, a konačni kamion je bio drugi.
 
 | client_truck | pred_truck | count |
 |---|---|---|
-| T05 | T05 | 39 |
-| T01 | T01 | 38 |
-| T02 | T02 | 37 |
-| T03 | T03 | 32 |
-| T09 | T09 | 30 |
-| T11 | T11 | 25 |
-| T15 | T15 | 25 |
-| T06 | T06 | 24 |
-| T07 | T07 | 13 |
-| T16 | T16 | 11 |
+| T11 | T11 | 27 |
+| T06 | T06 | 26 |
+| T03 | T03 | 22 |
+| T16 | T16 | 22 |
+| T08 | T08 | 21 |
+| T02 | T02 | 20 |
+| T07 | T07 | 20 |
+| T15 | T15 | 20 |
+| T05 | T05 | 19 |
+| T01 | T01 | 18 |
 
-### Tačnost po destinaciji (test), model m2_logreg
+### Tačnost po destinaciji (test), model m2_logreg_v2
 
 | dest_city | n_tours | accuracy |
 |---|---|---|
-| Pancevo | 122 | 0.820 |
-| Valjevo | 111 | 0.820 |
-| Sombor | 108 | 0.824 |
-| Kraljevo | 105 | 0.838 |
-| Uzice | 103 | 0.757 |
-| Novi Sad | 101 | 0.842 |
-| Leskovac | 100 | 0.840 |
-| Subotica | 98 | 0.837 |
-| Pozarevac | 94 | 0.851 |
-| Vranje | 94 | 0.830 |
-| Zrenjanin | 94 | 0.808 |
-| Sabac | 93 | 0.774 |
-| Kragujevac | 90 | 0.822 |
-| Krupanj | 90 | 0.756 |
-| Smederevo | 90 | 0.778 |
-| Cacak | 88 | 0.795 |
-| Nis | 82 | 0.768 |
-| Beograd | 81 | 0.852 |
+| Sombor | 113 | 0.796 |
+| Smederevo | 112 | 0.804 |
+| Krupanj | 108 | 0.833 |
+| Subotica | 107 | 0.851 |
+| Zrenjanin | 106 | 0.840 |
+| Vranje | 105 | 0.809 |
+| Nis | 103 | 0.767 |
+| Beograd | 96 | 0.812 |
+| Pozarevac | 95 | 0.832 |
+| Kraljevo | 94 | 0.798 |
+| Cacak | 93 | 0.892 |
+| Valjevo | 92 | 0.870 |
+| Novi Sad | 90 | 0.867 |
+| Sabac | 90 | 0.811 |
+| Pancevo | 88 | 0.795 |
+| Leskovac | 85 | 0.659 |
+| Uzice | 79 | 0.823 |
+| Kragujevac | 74 | 0.865 |
 
-## Važnost atributa (random forest, orijentaciono)
+## M2b: detalji (v2, test)
+
+| model | accuracy | weighted_f1 | top3_accuracy |
+|---|---|---|---|
+| m2b_baseline_client_truck | 0.000 | 0.000 | - |
+| m2b_baseline_dest_mode | 0.083 | 0.050 | - |
+| m2b_logreg_v2 | 0.089 | 0.079 | 0.330 |
+| m2b_rf_v2 | 0.184 | 0.167 | 0.457 |
+
+### 10 najčešćih grešaka, model m2b_logreg_v2
+
+| client_truck | pred_truck | count |
+|---|---|---|
+| T16 | T10 | 9 |
+| T05 | T06 | 7 |
+| T07 | T10 | 7 |
+| T11 | T10 | 7 |
+| T02 | T12 | 6 |
+| T06 | T12 | 6 |
+| T08 | T04 | 6 |
+| T03 | T04 | 5 |
+| T04 | T14 | 5 |
+| T06 | T14 | 5 |
+
+## Važnost atributa (random forest, v2, orijentaciono)
 
 Zbir važnosti po izvornom atributu. Pokazuje šta je model koristio, a ne šta uzrokuje izmenu.
 
@@ -143,37 +219,38 @@ Zbir važnosti po izvornom atributu. Pokazuje šta je model koristio, a ne šta 
 
 | atribut | važnost |
 |---|---|
-| planned_departure_h | 0.319 |
-| day_tours | 0.114 |
-| client_driver | 0.102 |
-| client_truck | 0.088 |
-| pallets | 0.087 |
-| weight_kg | 0.078 |
-| dest_city | 0.059 |
-| month | 0.041 |
-| est_duration_h | 0.039 |
-| distance_km | 0.035 |
+| overlaps_other_client_tour | 0.250 |
+| client_truck_tours_that_day | 0.116 |
+| planned_departure_h | 0.109 |
+| pallet_overflow | 0.053 |
+| pallet_ratio | 0.053 |
+| truck_km_vs_fleet_mean | 0.041 |
+| weight_ratio | 0.040 |
+| prev_end_hours | 0.036 |
+| day_tours | 0.035 |
+| prev_end_city | 0.034 |
 
 **M2:**
 
 | atribut | važnost |
 |---|---|
-| client_driver | 0.505 |
-| client_truck | 0.433 |
-| pallets | 0.015 |
-| weight_kg | 0.010 |
-| dest_city | 0.008 |
-| planned_departure_h | 0.008 |
-| day_tours | 0.005 |
-| est_duration_h | 0.004 |
-| distance_km | 0.004 |
-| month | 0.003 |
+| client_driver | 0.457 |
+| client_truck | 0.454 |
+| overlaps_other_client_tour | 0.010 |
+| dest_city | 0.009 |
+| prev_end_city | 0.009 |
+| planned_departure_h | 0.006 |
+| weight_kg | 0.005 |
+| pallets | 0.005 |
+| truck_km_vs_fleet_mean | 0.004 |
+| prev_end_hours | 0.004 |
 
 ## Ograničenja i oprez
 
-- **Podaci su sintetički**; pravila (težina, preklapanje tura, nasumične izmene) su ugrađena u generator, pa model „otkriva“ ono što je u njega uneto.
-- Test je kratak vremenski period (poslednjih 20% dana), pa su procene nesigurne; nema ponavljanja podele ni intervala poverenja.
-- Važnost atributa je samo orijentacija; korelirani atributi (npr. težina i broj paleta, kamion i vozač) dele važnost, a velike OneHot grupe se sabiraju.
+- **Podaci su sintetički**; pravila (paletna mesta, meka nosivost, preklapanje tura, izbor zamene po kilometraži, nasumične izmene) su ugrađena u generator, pa model „otkriva“ ono što je u njega uneto.
+- Test je kratak vremenski period (poslednjih 20% dana), pa su procene nesigurne; nema ponavljanja podele ni intervala poverenja. Validacioni skup je još kraći (poslednjih 20% treninga).
+- Važnost atributa je samo orijentacija; korelirani atributi (npr. težina i broj paleta, kamion i vozač, kilometraža kamiona i vozača) dele važnost.
 - Model pokazuje povezanost, ne uzročnost.
-- Hiperparametri su mali i fiksni (numTrees = 50, maxDepth = 8, local[2], 8 GB RAM) i nisu podešavani na posebnom validacionom skupu.
+- Hiperparametri su mali i fiksni (numTrees = 50, maxDepth = 8, local[2], 8 GB RAM) i nisu podešavani osim izbora između dva tipa modela.
+- Kilometraža kamiona i vozača je u sintetičkim podacima ista (jedan vozač po kamionu); u stvarnim podacima se razlikuje.
 - Prag odluke je podrazumevan (0.5); za M1 se može menjati zavisno od cene propuštene izmene.

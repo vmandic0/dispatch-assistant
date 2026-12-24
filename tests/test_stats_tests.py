@@ -82,3 +82,32 @@ def test_spearman_uses_load_df_for_tour_counts(spark):
     load = make_df(spark, ["date"], [(r[0],) for r in day_rows([0, 1, 1, 2, 4])] + [(date(2024, 1, 2),)])
     r = stats_tests.spearman_load_vs_change(df, load)
     assert r["rho"] == pytest.approx(6.75 / 9.5)
+
+
+@pytest.mark.parametrize("cells, test_name", [
+    ((30, 10, 20, 140), "hi-kvadrat"),   # sve ocekivane frekvencije >= 5
+    ((4, 0, 1, 7), "Fisher"),            # male ocekivane frekvencije
+])
+def test_binary_association(spark, cells, test_name):
+    # (preko i izmenjena, preko i neizmenjena, staje i izmenjena, staje i neizmenjena)
+    a, b, c, d = cells
+    rows = [(True, 1)] * a + [(False, 1)] * b + [(True, 0)] * c + [(False, 0)] * d
+    r = stats_tests.binary_association(spark.createDataFrame(rows, ["changed", "flag"]), "flag")
+    assert r["test"] == test_name
+    assert r["rate_1"] == pytest.approx(a / (a + b))
+    assert r["rate_0"] == pytest.approx(c / (c + d))
+    assert r["effect_size"] == pytest.approx((a * d - b * c) / ((a + b) * (c + d) * (a + c) * (b + d)) ** 0.5)
+    if test_name == "Fisher":
+        assert r["p"] == pytest.approx(stats.fisher_exact([[a, b], [c, d]])[1])
+    else:
+        assert r["p"] == pytest.approx(stats.chi2_contingency([[a, b], [c, d]], correction=False)[1])
+
+
+def test_mean_below_zero(spark):
+    # -10, -20, -30: prosek -20, standardna devijacija 10 -> d = -2, t = -2 * sqrt(3)
+    df = spark.createDataFrame([(-10.0,), (-20.0,), (-30.0,)], ["km_gap"])
+    r = stats_tests.mean_below_zero(df, "km_gap")
+    assert r["mean"] == pytest.approx(-20)
+    assert r["effect_size"] == pytest.approx(-2)
+    assert r["t"] == pytest.approx(-2 * 3 ** 0.5)
+    assert r["p"] == pytest.approx(stats.ttest_1samp([-10, -20, -30], 0).pvalue)

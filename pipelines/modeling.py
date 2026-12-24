@@ -1,8 +1,14 @@
-"""SparkML pipeline-ovi za modele M1 (changed) i M2 (final_truck) i pomocne metrike.
+"""SparkML pipeline-ovi za modele M1 (changed), M2 (final_truck) i M2b (final_truck za izmenjene ture).
 
-Prediktori su samo ono sto je poznato kad naruciloc posalje turu. Ishodi (final_truck,
-final_driver, changed) i is_double se ne koriste kao prediktori.
+Prediktori su samo ono sto je poznato kad naruciloc posalje turu: sama tura, dodela narucioca i
+KONACNE dodele PRETHODNIH dana. Ishodi tekuce ture (final_truck, final_driver, changed) i is_double
+se ne koriste kao prediktori.
+
+Dva skupa atributa: v1 (osnovni) i v2 (v1 + atributi iz pravila dodele: paletna mesta, opterecenje
+kamiona naruciocu, kraj prethodne ture, kilometraza od pocetka meseca).
 """
+import re
+
 from pyspark.ml import Pipeline
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
 from pyspark.ml.feature import (Imputer, OneHotEncoder, SQLTransformer, StringIndexer,
@@ -14,7 +20,21 @@ from pyspark.sql import functions as F
 NUMERIC_FEATURES = ["distance_km", "n_stops", "weight_kg", "pallets", "planned_departure_h",
                     "est_duration_h", "day_of_week", "month", "day_tours"]
 CATEGORICAL_FEATURES = ["dest_city", "client_truck", "client_driver"]
-FEATURE_COLUMNS = CATEGORICAL_FEATURES + NUMERIC_FEATURES
+FEATURE_COLUMNS = CATEGORICAL_FEATURES + NUMERIC_FEATURES   # skup v1
+
+# Dodatni atributi skupa v2 (add_assignment_features)
+ASSIGNMENT_NUMERIC = ["pallet_ratio", "pallet_overflow", "weight_ratio", "client_truck_tours_that_day",
+                      "overlaps_other_client_tour", "prev_end_hours", "truck_km_month_to_date",
+                      "truck_km_vs_fleet_mean", "driver_km_month_to_date"]
+ASSIGNMENT_CATEGORICAL = ["prev_end_city"]
+ASSIGNMENT_FEATURES = ASSIGNMENT_NUMERIC + ASSIGNMENT_CATEGORICAL
+
+# skup atributa -> (kategorijski, numericki)
+FEATURE_SETS = {
+    "v1": (CATEGORICAL_FEATURES, NUMERIC_FEATURES),
+    "v2": (CATEGORICAL_FEATURES + ASSIGNMENT_CATEGORICAL, NUMERIC_FEATURES + ASSIGNMENT_NUMERIC),
+}
+ALL_FEATURE_COLUMNS = FEATURE_SETS["v2"][0] + FEATURE_SETS["v2"][1]
 # Ishodi i kolona ciju dostupnost u trenutku objave ture nismo potvrdili
 FORBIDDEN_FEATURES = ["final_truck", "final_driver", "changed", "is_double"]
 SEED = 42
@@ -26,6 +46,116 @@ def add_day_tours(df, dedup_df):
     """Dodaje day_tours: broj tura tog dana (iz dedupliciranih tura, pre ostalog ciscenja)."""
     counts = dedup_df.groupBy("date").agg(F.count("*").alias("day_tours"))
     return df.join(counts, "date", "left")
+
+
+EPOCH = "2000-01-01"
+
+
+def _day_index(column):
+    return F.datediff(column, F.lit(EPOCH))
+
+
+def _valid_km():
+    return F.sum(F.when(F.col("distance_km") > 0, F.col("distance_km")).otherwise(0))
+
+
+def _month(column):
+    return F.date_format(column, "yyyy-MM")
+
+
+def _km_before(requests, history, history_key, request_key, out_col):
+    """Zbir km po kljucu (kamion ili vozac) od pocetka meseca do PRETHODNOG dana, iz konacnih dodela."""
+    km = (history.where(F.col(history_key).isNotNull())
+          .groupBy(F.col(history_key).alias("hk"), F.col("date").alias("hd"))
+          .agg(_valid_km().alias("km"))
+          .withColumn("hm", _month("hd")))
+    pairs = (requests.where(F.col(request_key).isNotNull() & F.col("date").isNotNull())
+             .select(F.col(request_key).alias("rk"), F.col("date").alias("rd")).distinct()
+             .withColumn("rm", _month("rd")))
+    joined = pairs.join(km, (F.col("rk") == F.col("hk")) & (F.col("rm") == F.col("hm")) & (F.col("hd") < F.col("rd")),
+                        "left")
+    return (joined.groupBy("rk", "rd").agg(F.coalesce(F.sum("km"), F.lit(0)).cast("double").alias(out_col))
+            .withColumnRenamed("rk", request_key).withColumnRenamed("rd", "date"))
+
+
+def _fleet_km_mean(requests, history, n_trucks):
+    """Prosek km po kamionu cele flote od pocetka meseca do prethodnog dana."""
+    km = (history.groupBy(F.col("date").alias("hd")).agg(_valid_km().alias("km"))
+          .withColumn("hm", _month("hd")))
+    days = requests.select(F.col("date").alias("rd")).distinct().withColumn("rm", _month("rd"))
+    joined = days.join(km, (F.col("rm") == F.col("hm")) & (F.col("hd") < F.col("rd")), "left")
+    return (joined.groupBy("rd").agg((F.coalesce(F.sum("km"), F.lit(0)) / n_trucks).alias("fleet_km_mean"))
+            .withColumnRenamed("rd", "date"))
+
+
+def add_assignment_features(df, trucks, history=None):
+    """Dodaje atribute skupa v2. Koriste se samo dodela naruciloca i konacne dodele PRETHODNIH dana.
+
+    - pallet_ratio, pallet_overflow, weight_ratio: tura prema paletnim mestima i nosivosti kamiona
+      naruciocu (tezina je meki signal);
+    - client_truck_tours_that_day, overlaps_other_client_tour: koliko tura naruciloc je dao istom
+      kamionu tog dana i da li se neka vremenski preklapa sa ovom;
+    - prev_end_city, prev_end_hours: grad i sati od kraja poslednje ture koju je kamion naruciocu
+      konacno odvezao PRE tekuceg dana;
+    - truck_km_month_to_date, truck_km_vs_fleet_mean, driver_km_month_to_date: kilometraza od pocetka
+      meseca do prethodnog dana (konacne dodele), razlika od proseka flote.
+
+    history su sve ture (npr. deduplicirane, pre ostalog ciscenja), jer su i ture sa neispravnim poljima
+    stvarno vozene; ako nije dat, koristi se df. Ishod tekuce i buducih tura nikad ne ulazi u atribute.
+    """
+    hist = df if history is None else history
+    n_trucks = trucks.count()
+
+    limits = F.broadcast(trucks.select(F.col("truck_id").alias("client_truck"), "pallet_spots", "capacity_kg"))
+    out = (df.join(limits, "client_truck", "left")
+           .withColumn("pallet_ratio", F.col("pallets") / F.col("pallet_spots"))
+           .withColumn("pallet_overflow", (F.col("pallets") > F.col("pallet_spots")).cast("int"))
+           .withColumn("weight_ratio", F.col("weight_kg") / F.col("capacity_kg"))
+           .drop("pallet_spots", "capacity_kg"))
+
+    # dodela naruciloca tog dana: broj tura po kamionu i vremenska preklapanja
+    out = out.join(hist.where(F.col("client_truck").isNotNull()).groupBy("date", "client_truck")
+                   .agg(F.count("*").alias("client_truck_tours_that_day")), ["date", "client_truck"], "left")
+    a = (hist.select("date", "client_truck", F.col("shipment_id").alias("sid"), F.col("planned_departure_h").alias("s0"),
+                     (F.col("planned_departure_h") + F.col("est_duration_h")).alias("e0"))
+         .dropna())
+    b = a.select("date", "client_truck", F.col("sid").alias("other"), F.col("s0").alias("s1"), F.col("e0").alias("e1"))
+    overlaps = (a.join(b, ["date", "client_truck"])
+                .where((F.col("sid") != F.col("other")) & (F.col("s0") < F.col("e1")) & (F.col("s1") < F.col("e0")))
+                .select(F.col("sid").alias("shipment_id")).distinct()
+                .withColumn("overlaps_other_client_tour", F.lit(1)))
+    out = out.join(overlaps, "shipment_id", "left").fillna({"overlaps_other_client_tour": 0})
+
+    # kraj prethodne ture: konacne dodele iz prethodnih dana (kraj je vidljiv od sledeceg dana, key = dan + 1)
+    ends = (hist.dropna(subset=["final_truck", "date", "planned_departure_h", "est_duration_h"])
+            .select(F.col("final_truck").alias("truck"), (_day_index("date") + 1).alias("key"),
+                    F.lit(0).alias("kind"),
+                    (_day_index("date") * 24 + F.col("planned_departure_h") + F.col("est_duration_h")).alias("end_abs"),
+                    F.col("dest_city").alias("city"),
+                    F.lit(None).cast("long").alias("sid"), F.lit(None).cast("double").alias("start_abs")))
+    requests = (df.dropna(subset=["client_truck", "date", "planned_departure_h"])
+                .select(F.col("client_truck").alias("truck"), _day_index("date").alias("key"), F.lit(1).alias("kind"),
+                        F.lit(None).cast("double").alias("end_abs"), F.lit(None).cast("string").alias("city"),
+                        F.col("shipment_id").alias("sid"),
+                        (_day_index("date") * 24 + F.col("planned_departure_h")).alias("start_abs")))
+    w = Window.partitionBy("truck").orderBy("key", "kind", "end_abs").rowsBetween(Window.unboundedPreceding, 0)
+    previous = (ends.unionByName(requests)
+                .withColumn("last_end", F.last("end_abs", ignorenulls=True).over(w))
+                .withColumn("prev_end_city", F.last("city", ignorenulls=True).over(w))
+                .where("kind = 1")
+                .select(F.col("sid").alias("shipment_id"), "prev_end_city",
+                        (F.col("start_abs") - F.col("last_end")).alias("prev_end_hours")))
+    out = out.join(previous, "shipment_id", "left")
+
+    # kilometraza od pocetka meseca (konacne dodele do prethodnog dana)
+    out = (out.join(_km_before(df, hist, "final_truck", "client_truck", "truck_km_month_to_date"),
+                    ["client_truck", "date"], "left")
+           .join(_km_before(df, hist, "final_driver", "client_driver", "driver_km_month_to_date"),
+                 ["client_driver", "date"], "left")
+           .join(_fleet_km_mean(df, hist, n_trucks), "date", "left")
+           .withColumn("truck_km_vs_fleet_mean", F.col("truck_km_month_to_date") - F.col("fleet_km_mean"))
+           .drop("fleet_km_mean"))
+    return out
 
 
 def time_split(df, train_fraction=0.8):
@@ -53,22 +183,25 @@ def add_class_weights(train):
 
 # ---------- pipeline ----------
 
-def build_pipeline(classifier):
+def build_pipeline(classifier, feature_set="v1"):
     """Jedan ml.Pipeline sa svim transformacijama; fituje se samo na treningu.
+
+    feature_set: "v1" ili "v2" (vidi FEATURE_SETS).
 
     Faze: kastovanje u double, StringIndexer (handleInvalid="keep"), OneHotEncoder,
     Imputer (medijana), VectorAssembler i na kraju klasifikator.
     Kolona day_tours se racuna pre pipeline-a (agregat preko vise redova).
     """
-    cast = ", ".join(f"CAST(`{c}` AS DOUBLE) AS `{c}_dbl`" for c in NUMERIC_FEATURES)
-    idx = [f"{c}_idx" for c in CATEGORICAL_FEATURES]
-    ohe = [f"{c}_ohe" for c in CATEGORICAL_FEATURES]
-    imp = [f"{c}_imp" for c in NUMERIC_FEATURES]
+    categorical, numeric = FEATURE_SETS[feature_set]
+    cast = ", ".join(f"CAST(`{c}` AS DOUBLE) AS `{c}_dbl`" for c in numeric)
+    idx = [f"{c}_idx" for c in categorical]
+    ohe = [f"{c}_ohe" for c in categorical]
+    imp = [f"{c}_imp" for c in numeric]
     return Pipeline(stages=[
         SQLTransformer(statement=f"SELECT *, {cast} FROM __THIS__"),
-        StringIndexer(inputCols=CATEGORICAL_FEATURES, outputCols=idx, handleInvalid="keep"),
+        StringIndexer(inputCols=categorical, outputCols=idx, handleInvalid="keep"),
         OneHotEncoder(inputCols=idx, outputCols=ohe, handleInvalid="keep"),
-        Imputer(inputCols=[f"{c}_dbl" for c in NUMERIC_FEATURES], outputCols=imp, strategy="median"),
+        Imputer(inputCols=[f"{c}_dbl" for c in numeric], outputCols=imp, strategy="median"),
         VectorAssembler(inputCols=ohe + imp, outputCol="features", handleInvalid="keep"),
         classifier,
     ])
@@ -79,8 +212,9 @@ def model_input_columns(pipeline):
     produced, used = set(), set()
     for stage in pipeline.getStages()[:-1]:
         if isinstance(stage, SQLTransformer):
-            used.update(c for c in FEATURE_COLUMNS + FORBIDDEN_FEATURES if f"`{c}`" in stage.getStatement())
-            produced.update(f"{c}_dbl" for c in NUMERIC_FEATURES)
+            statement = stage.getStatement()
+            used.update(c for c in ALL_FEATURE_COLUMNS + FORBIDDEN_FEATURES if f"`{c}`" in statement)
+            produced.update(re.findall(r"AS `(\w+)`", statement))
             continue
         stage_in = (stage.getOrDefault("inputCols") if stage.hasParam("inputCols") and stage.isDefined("inputCols")
                     else [stage.getOrDefault("inputCol")])
@@ -102,7 +236,7 @@ def feature_importances(model, transformed, top=10):
     totals = {}
     for i, value in enumerate(model.stages[-1].featureImportances.toArray()):
         name = names.get(i, "")
-        base = next((c for c in FEATURE_COLUMNS if name.startswith((f"{c}_ohe", f"{c}_imp"))), name)
+        base = next((c for c in ALL_FEATURE_COLUMNS if name.startswith((f"{c}_ohe", f"{c}_imp"))), name)
         totals[base] = totals.get(base, 0.0) + float(value)
     return sorted(totals.items(), key=lambda kv: -kv[1])[:top]
 
@@ -180,9 +314,26 @@ def multiclass_metrics(df, label_col, prediction_col):
             "weighted_f1": float((f1 * table["support"]).sum() / n) if n else 0.0}
 
 
-def top_k_accuracy(pred, k=3, label_col="label"):
-    """Udeo tura u kojima je pravi kamion medju k najverovatnijih (iz vektora probability)."""
-    scored = (pred.select(F.col(label_col).cast("int").alias("y"), vector_to_array("probability").alias("p"))
+def exclude_client_truck(pred, labels):
+    """Za M2b: konacni kamion je sigurno razlicit od kamiona naruciocu, pa se njegova verovatnoca ponistava.
+
+    Dodaje kolonu p_masked (niz verovatnoca) i menja prediction u najverovatniji preostali kamion.
+    labels su nazivi kamiona po indeksu klase (bez dodatne klase za nepoznate).
+    """
+    client_idx = F.array_position(F.array(*[F.lit(label) for label in labels]), F.col("client_truck")).cast("int") - 1
+    masked = F.transform(vector_to_array("probability"),
+                         lambda x, i: F.when(i == client_idx, F.lit(0.0)).otherwise(x))
+    return (pred.withColumn("p_masked", masked)
+            .withColumn("prediction", (F.array_position("p_masked", F.array_max("p_masked")) - 1).cast("double")))
+
+
+def top_k_accuracy(pred, k=3, label_col="label", array_col=None):
+    """Udeo tura u kojima je pravi kamion medju k najverovatnijih.
+
+    Verovatnoce se citaju iz vektora probability ili iz kolone niza array_col (npr. p_masked).
+    """
+    probabilities = F.col(array_col) if array_col else vector_to_array("probability")
+    scored = (pred.select(F.col(label_col).cast("int").alias("y"), probabilities.alias("p"))
               .withColumn("cls", F.sequence(F.lit(0), F.size("p") - 1))
               .withColumn("ranked", F.slice(F.reverse(F.array_sort(F.arrays_zip("p", "cls"))), 1, k)))
     hit = F.exists("ranked", lambda s: s["cls"] == F.col("y"))

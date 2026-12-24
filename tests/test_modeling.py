@@ -127,6 +127,15 @@ def test_top_k_accuracy(spark):
     assert ml.top_k_accuracy(df, 4) == pytest.approx(1.0)
 
 
+def test_exclude_client_truck_for_changed_tours(spark):
+    # najverovatniji je kamion narucioca (T01), pa se bira sledeci (T02)
+    rows = [("T01", Vectors.dense([0.6, 0.3, 0.1, 0.0])), ("T02", Vectors.dense([0.6, 0.3, 0.1, 0.0]))]
+    df = spark.createDataFrame(rows, ["client_truck", "probability"])
+    result = ml.exclude_client_truck(df, ["T01", "T02", "T03"]).orderBy("client_truck").collect()
+    assert [r["prediction"] for r in result] == [1.0, 0.0]
+    assert result[0]["p_masked"] == pytest.approx([0.0, 0.3, 0.1, 0.0])
+
+
 def test_class_weights_balance_classes(spark):
     train = spark.createDataFrame([(True,), (False,), (False,), (False,)], ["changed"])
     weighted, weights = ml.add_class_weights(train)

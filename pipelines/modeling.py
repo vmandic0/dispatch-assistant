@@ -34,7 +34,14 @@ FEATURE_SETS = {
     "v1": (CATEGORICAL_FEATURES, NUMERIC_FEATURES),
     "v2": (CATEGORICAL_FEATURES + ASSIGNMENT_CATEGORICAL, NUMERIC_FEATURES + ASSIGNMENT_NUMERIC),
 }
-ALL_FEATURE_COLUMNS = FEATURE_SETS["v2"][0] + FEATURE_SETS["v2"][1]
+# Atributi kandidata za M3 (rangiranje parova tura x kamion; vidi pipelines/ranking.py)
+CANDIDATE_NUMERIC = ["pallet_slack", "candidate_weight_ratio", "is_client_truck", "candidate_client_tours_that_day",
+                     "candidate_overlaps_client_tour", "candidate_km_month_to_date", "candidate_km_vs_fleet_mean",
+                     "hours_since_candidate_prev_end", "candidate_pallet_rank"]
+CANDIDATE_CATEGORICAL = ["candidate_prev_end_city"]
+FEATURE_SETS["m3"] = (CANDIDATE_CATEGORICAL, CANDIDATE_NUMERIC)
+ALL_FEATURE_COLUMNS = (FEATURE_SETS["v2"][0] + FEATURE_SETS["v2"][1]
+                       + CANDIDATE_CATEGORICAL + CANDIDATE_NUMERIC)
 # Ishodi i kolona ciju dostupnost u trenutku objave ture nismo potvrdili
 FORBIDDEN_FEATURES = ["final_truck", "final_driver", "changed", "is_double"]
 SEED = 42
@@ -88,6 +95,47 @@ def _fleet_km_mean(requests, history, n_trucks):
             .withColumnRenamed("rd", "date"))
 
 
+def previous_tour_end(requests, history):
+    """Za svaki (truck, shipment_id): grad i sati od kraja poslednje ture koju je taj kamion konacno
+    odvezao PRE dana te ture.
+
+    requests ima kolone truck, date, shipment_id, planned_departure_h.
+    Vraca shipment_id, truck, prev_end_city, prev_end_hours (null ako takve ture nema).
+    """
+    # kraj ture je vidljiv tek od sledeceg dana (key = dan + 1)
+    ends = (history.dropna(subset=["final_truck", "date", "planned_departure_h", "est_duration_h"])
+            .select(F.col("final_truck").alias("truck"), (_day_index("date") + 1).alias("key"),
+                    F.lit(0).alias("kind"),
+                    (_day_index("date") * 24 + F.col("planned_departure_h") + F.col("est_duration_h")).alias("end_abs"),
+                    F.col("dest_city").alias("city"),
+                    F.lit(None).cast("long").alias("sid"), F.lit(None).cast("double").alias("start_abs")))
+    wanted = (requests.dropna(subset=["truck", "date", "planned_departure_h"])
+              .select("truck", _day_index("date").alias("key"), F.lit(1).alias("kind"),
+                      F.lit(None).cast("double").alias("end_abs"), F.lit(None).cast("string").alias("city"),
+                      F.col("shipment_id").alias("sid"),
+                      (_day_index("date") * 24 + F.col("planned_departure_h")).alias("start_abs")))
+    w = Window.partitionBy("truck").orderBy("key", "kind", "end_abs").rowsBetween(Window.unboundedPreceding, 0)
+    return (ends.unionByName(wanted)
+            .withColumn("last_end", F.last("end_abs", ignorenulls=True).over(w))
+            .withColumn("prev_end_city", F.last("city", ignorenulls=True).over(w))
+            .where("kind = 1")
+            .select(F.col("sid").alias("shipment_id"), "truck", "prev_end_city",
+                    (F.col("start_abs") - F.col("last_end")).alias("prev_end_hours")))
+
+
+def replacement_km_gap(tours, history, n_trucks):
+    """H5: za izmenjene ture, km zamenskog (konacnog) kamiona od pocetka meseca minus prosek flote.
+
+    Obe velicine racunaju se iz konacnih dodela do prethodnog dana. Dani kada flota jos nema nijedan km u
+    mesecu (prvi dan meseca) se izostavljaju, jer ne nose informaciju. Vraca shipment_id, km_gap.
+    """
+    changed = tours.where("changed").select("shipment_id", "date", "final_truck")
+    km = _km_before(changed, history, "final_truck", "final_truck", "truck_km")
+    fleet = _fleet_km_mean(changed, history, n_trucks)
+    return (changed.join(km, ["final_truck", "date"]).join(fleet, "date").where("fleet_km_mean > 0")
+            .select("shipment_id", (F.col("truck_km") - F.col("fleet_km_mean")).alias("km_gap")))
+
+
 def add_assignment_features(df, trucks, history=None):
     """Dodaje atribute skupa v2. Koriste se samo dodela naruciloca i konacne dodele PRETHODNIH dana.
 
@@ -126,25 +174,8 @@ def add_assignment_features(df, trucks, history=None):
                 .withColumn("overlaps_other_client_tour", F.lit(1)))
     out = out.join(overlaps, "shipment_id", "left").fillna({"overlaps_other_client_tour": 0})
 
-    # kraj prethodne ture: konacne dodele iz prethodnih dana (kraj je vidljiv od sledeceg dana, key = dan + 1)
-    ends = (hist.dropna(subset=["final_truck", "date", "planned_departure_h", "est_duration_h"])
-            .select(F.col("final_truck").alias("truck"), (_day_index("date") + 1).alias("key"),
-                    F.lit(0).alias("kind"),
-                    (_day_index("date") * 24 + F.col("planned_departure_h") + F.col("est_duration_h")).alias("end_abs"),
-                    F.col("dest_city").alias("city"),
-                    F.lit(None).cast("long").alias("sid"), F.lit(None).cast("double").alias("start_abs")))
-    requests = (df.dropna(subset=["client_truck", "date", "planned_departure_h"])
-                .select(F.col("client_truck").alias("truck"), _day_index("date").alias("key"), F.lit(1).alias("kind"),
-                        F.lit(None).cast("double").alias("end_abs"), F.lit(None).cast("string").alias("city"),
-                        F.col("shipment_id").alias("sid"),
-                        (_day_index("date") * 24 + F.col("planned_departure_h")).alias("start_abs")))
-    w = Window.partitionBy("truck").orderBy("key", "kind", "end_abs").rowsBetween(Window.unboundedPreceding, 0)
-    previous = (ends.unionByName(requests)
-                .withColumn("last_end", F.last("end_abs", ignorenulls=True).over(w))
-                .withColumn("prev_end_city", F.last("city", ignorenulls=True).over(w))
-                .where("kind = 1")
-                .select(F.col("sid").alias("shipment_id"), "prev_end_city",
-                        (F.col("start_abs") - F.col("last_end")).alias("prev_end_hours")))
+    previous = previous_tour_end(df.select(F.col("client_truck").alias("truck"), "date", "shipment_id",
+                                           "planned_departure_h"), hist).drop("truck")
     out = out.join(previous, "shipment_id", "left")
 
     # kilometraza od pocetka meseca (konacne dodele do prethodnog dana)
@@ -186,7 +217,7 @@ def add_class_weights(train):
 def build_pipeline(classifier, feature_set="v1"):
     """Jedan ml.Pipeline sa svim transformacijama; fituje se samo na treningu.
 
-    feature_set: "v1" ili "v2" (vidi FEATURE_SETS).
+    feature_set: "v1", "v2" ili "m3" (vidi FEATURE_SETS).
 
     Faze: kastovanje u double, StringIndexer (handleInvalid="keep"), OneHotEncoder,
     Imputer (medijana), VectorAssembler i na kraju klasifikator.
@@ -225,7 +256,7 @@ def model_input_columns(pipeline):
     return used
 
 
-def feature_importances(model, transformed, top=10):
+def feature_importances(model, transformed, top=10, columns=None):
     """Vaznost atributa iz random forest-a, sabrana po izvornom atributu (orijentaciono).
 
     transformed je izlaz model.transform(...), iz kog se citaju nazivi elemenata vektora.
@@ -236,7 +267,7 @@ def feature_importances(model, transformed, top=10):
     totals = {}
     for i, value in enumerate(model.stages[-1].featureImportances.toArray()):
         name = names.get(i, "")
-        base = next((c for c in ALL_FEATURE_COLUMNS if name.startswith((f"{c}_ohe", f"{c}_imp"))), name)
+        base = next((c for c in columns or ALL_FEATURE_COLUMNS if name.startswith((f"{c}_ohe", f"{c}_imp"))), name)
         totals[base] = totals.get(base, 0.0) + float(value)
     return sorted(totals.items(), key=lambda kv: -kv[1])[:top]
 

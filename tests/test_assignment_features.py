@@ -132,3 +132,13 @@ def test_attributes_ignore_current_and_future_outcomes(spark, trucks):
     # kontrola: promena ishoda PRETHODNOG dana jeste menja atribute (test nije prazan)
     before = base.withColumn("final_truck", F.when(F.col("date") == F.lit(JAN1), F.lit("T02")).otherwise(F.col("final_truck")))
     assert features(before, trucks)[3]["truck_km_month_to_date"] != expected[3]["truck_km_month_to_date"]
+
+
+def test_replacement_km_gap_for_changed_tours(spark):
+    # izmenjena je tura 2 (1.1., prvi dan meseca: izostavlja se) i dodata tura 6 (2.1., zamena T02)
+    base = tours_df(spark, ROWS)
+    extra = tours_df(spark, [(6, JAN2, "Nis", 10, 5, 2000.0, 12.0, 1.0, "T01", "T02", "D01", "D02")])
+    data = base.unionByName(extra).withColumn("changed", F.col("client_truck") != F.col("final_truck"))
+    gap = {r["shipment_id"]: r["km_gap"] for r in ml.replacement_km_gap(data, data, 2).collect()}
+    # T02 pre 2.1.: 50 km; prosek flote (100 + 50) / 2 = 75
+    assert gap == pytest.approx({6: -25.0})

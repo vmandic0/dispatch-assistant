@@ -1,12 +1,13 @@
 """
 SparkML modeli: M1 (klasifikacija izmene, `changed`), M2 (predvidjanje `final_truck`) i M2b
-(`final_truck` samo za ture sa changed=True), sa dva skupa atributa (v1 i v2).
+(`final_truck` samo za ture sa changed=True), sa dva skupa atributa (v1 i v2), i M3 (rangiranje parova
+tura x kamion, vidi pipelines/ranking.py).
 
 Vremenska podela: prvih 80% datuma je trening, poslednjih 20% test. Izbor modela radi se po validaciji
 (poslednjih 20% datuma treninga); test se racuna tek posto je izbor gotov. Pokretanje:
   python phase1/04_models.py
   python phase1/04_models.py --input data/synthetic/tours_dirty.csv --tag synthetic_dirty
-Izlaz: phase1/output/<tag>_models.md, <tag>_model_metrics.csv i data/models/<tag>/ (m1, m2, m2b).
+Izlaz: phase1/output/<tag>_models.md, <tag>_model_metrics.csv i data/models/<tag>/ (m1, m2, m2b, m3).
 Sifarnik kamiona se cita iz trucks.csv pored ulaznog fajla (ili --trucks).
 """
 import argparse
@@ -22,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from pipelines import modeling as ml
+from pipelines import ranking
 from pipelines.cleaning import clean_tours, deduplicate
 from pipelines.io import load_tours, load_trucks
 from pipelines.spark_session import get_spark
@@ -173,6 +175,108 @@ def run_baselines(train, test, run):
                     m2_metrics(with_mode.withColumn("pred_truck", F.col("baseline_truck"))))
 
 
+# ---------- M3: rangiranje kandidata ----------
+
+M3_METRICS = ["top1", "top3", "mrr"]
+
+
+def m3_candidates():
+    """(tip modela) x (trening nad svim turama ili samo nad izmenjenim bez kamiona naruciloca)."""
+    classifiers = {
+        "logreg": lambda: LogisticRegression(weightCol="class_weight", maxIter=50, regParam=0.01),
+        "rf": lambda: RandomForestClassifier(weightCol="class_weight", numTrees=50, maxDepth=8,
+                                             maxBins=32, seed=ml.SEED),
+    }
+    return {f"m3_{name}_{population}": (make, population)
+            for name, make in classifiers.items() for population in ("all", "changed")}
+
+
+def run_m3(data, history, trucks, run):
+    """Izbor po MRR na validaciji, pa konacno fitovanje na treningu i evaluacija na testu."""
+    pairs, filtering = ranking.candidate_pairs(data, trucks)
+    pairs = ranking.add_candidate_features(pairs, history, trucks.count()).localCheckpoint()
+    train, test, _ = ml.time_split(pairs)
+    fit_part, validation, _ = ml.time_split(train)
+
+    def n_changed(split):
+        return split.where("changed").select("shipment_id").distinct().count()
+
+    def fit(make, population, df):
+        if population == "changed":
+            df = ranking.changed_eval_pairs(df)
+        return ml.build_pipeline(make(), "m3").fit(ranking.add_pair_weights(df))
+
+    def evaluate(model, split):
+        scored = ranking.score_pairs(model, ranking.changed_eval_pairs(split)).cache()
+        metrics = ranking.ranking_metrics(scored, [("score", False)], n_changed(split))
+        scored.unpersist()
+        return metrics
+
+    for split_name, split in (("validation", validation), ("test", test)):
+        for rule, order in ranking.RULES.items():
+            run.add(f"m3_rule_{rule}", "M3", split_name,
+                    ranking.ranking_metrics(ranking.changed_eval_pairs(split), order, n_changed(split)))
+
+    candidates = m3_candidates()
+    for name, (make, population) in candidates.items():
+        run.add(name, "M3", "validation", evaluate(fit(make, population, fit_part), validation))
+    selected = max(candidates, key=lambda n: run.get(n, "validation", "mrr"))
+    best_forest = max((n for n in candidates if "_rf_" in n), key=lambda n: run.get(n, "validation", "mrr"))
+
+    models = {}
+    for name, (make, population) in candidates.items():
+        models[name] = fit(make, population, train)
+        run.add(name, "M3", "test", evaluate(models[name], test))
+
+    sample = models[best_forest].transform(test.limit(1))
+    return {"filtering": filtering, "selected": selected, "model": models[selected], "best_forest": best_forest,
+            "importances": ml.feature_importances(models[best_forest], sample,
+                                                  columns=ml.CANDIDATE_CATEGORICAL + ml.CANDIDATE_NUMERIC),
+            "n_test_tours": n_changed(test), "n_validation_tours": n_changed(validation)}
+
+
+def m3_section(run, m3, m2b_name):
+    def table(names, split):
+        return md_table(["model ili pravilo"] + M3_METRICS,
+                        [[n] + [run.get(n, split, m) for m in M3_METRICS] for n in names])
+
+    rules = [f"m3_rule_{r}" for r in ranking.RULES]
+    names = list(m3_candidates())
+    selected = m3["selected"]
+    model_mrr = run.get(selected, "test", "mrr")
+    best_rule = max(rules, key=lambda n: run.get(n, "test", "mrr"))
+    rule_mrr = run.get(best_rule, "test", "mrr")
+    diff = model_mrr - rule_mrr
+    verdict = ("praktično isti kao najbolje pravilo" if abs(diff) < 0.01
+               else "bolji od najboljeg pravila" if diff > 0 else "lošiji od najboljeg pravila")
+    f = m3["filtering"]
+    return [
+        "## M3: rangiranje kandidata (tura x kamion)\n",
+        (f"Za svaku turu pravi se red po kamionu; oznaka je `kamion == final_truck`. **Tvrdo pravilo** "
+         f"(`pallets > pallet_spots`) izbacilo je {f['removed']} od {f['all_pairs']} parova "
+         f"({f['removed'] / f['all_pairs']:.1%}); konačni kamion je izbačen kod {f['removed_final_truck']} tura.\n"),
+        ("Atributi kandidata: " + ", ".join(f"`{c}`" for c in ml.CANDIDATE_NUMERIC + ml.CANDIDATE_CATEGORICAL)
+         + ". Računaju se samo iz dodele naručioca tog dana i konačnih dodela prethodnih dana (poseban test).\n"),
+        (f"Evaluacija je **po turi, samo nad izmenjenim turama i bez kamiona naručioca** (test: "
+         f"{m3['n_test_tours']} tura, validacija: {m3['n_validation_tours']}). Izjednačeni kandidati dele mesta "
+         "(očekivana vrednost pri nasumičnom redosledu). Varijante `_all` treniraju nad parovima svih tura, a "
+         "`_changed` samo nad izmenjenim bez kamiona naručioca.\n"),
+        "### Test: pravila (baseline) i modeli\n",
+        table(rules + names, "test"),
+        f"### Validacija (po MRR je izabran `{selected}`)\n",
+        table(rules + names, "validation"),
+        (f"Izabrani model ima MRR {model_mrr:.3f}, a najbolje pravilo na testu (`{best_rule}`) {rule_mrr:.3f} "
+         f"(razlika {diff:+.3f}): model je {verdict}. Za poređenje, M2b ({m2b_name}) na istom testu ima top-3 "
+         f"{run.get(m2b_name, 'test', 'top3_accuracy'):.3f}, a M3 {run.get(selected, 'test', 'top3'):.3f} "
+         "(M3 uz to ne razmatra kandidate koji ne primaju palete).\n"),
+        ("**Napomena:** pravila dodele u generatoru (paletna mesta, izbor zamene po mestima i kilometraži, "
+         "slobodan kamion) prave ovakav rezultat očekivanim: atributi i pravila-baseline-ovi opisuju upravo ono "
+         "po čemu generator bira. Na pravim podacima sve se mora ponovo proveriti.\n"),
+        f"### Važnost atributa ({m3['best_forest']}, orijentaciono)\n",
+        md_table(["atribut", "važnost"], [[k, v] for k, v in m3["importances"]]),
+    ]
+
+
 # ---------- izvestaj ----------
 
 def version_summary(run, sel):
@@ -189,8 +293,8 @@ def version_summary(run, sel):
     if worse:
         text += (f"\nZa {', '.join(worse)} očekivano poboljšanje **nije** dobijeno. Moguće objašnjenje (nije provereno): "
                  "atributi v2 opisuju samo kamion naručioca, a za izbor zamene trebaju podaci o svakom kandidatu "
-                 "(da li je slobodan, koliko ima km), što traži model koji ocenjuje parove tura–kamion. Uz to je "
-                 "validacioni skup za M2b mali, pa je izbor modela nesiguran.\n")
+                 "(da li je slobodan, koliko ima km); takav pristup je M3 (odeljak niže). Uz to je validacioni skup "
+                 "za M2b mali, pa je izbor modela nesiguran.\n")
     return text
 
 
@@ -233,7 +337,7 @@ def build_report(ctx):
         return md_table(["model", "atributi", metric + " (validacija)", "izabran"], rows)
 
     v2_sel = {t: f"{t}_{sel[t, 'v2']}_v2" for t in ("m1", "m2", "m2b")}
-    out = [f"# Modeli M1, M2 i M2b: {ctx['tag']}\n",
+    out = [f"# Modeli M1, M2, M2b i M3: {ctx['tag']}\n",
            "> **SINTETIČKI PODACI, nalazi se ne odnose na stvarne ture**\n",
            ("Efekti koje modeli pronalaze (veza težine i izmene, uticaj opterećenja dana, paletna mesta, ravnomerna "
             "kilometraža) **ugrađeni su u generator podataka**. Zato metrike ne govore ništa o stvarnim turama. "
@@ -311,6 +415,7 @@ def build_report(ctx):
             "Zbir važnosti po izvornom atributu. Pokazuje šta je model koristio, a ne šta uzrokuje izmenu.\n",
             "**M1:**\n", md_table(["atribut", "važnost"], [[k, v] for k, v in ctx["imp_m1"]]),
             "**M2:**\n", md_table(["atribut", "važnost"], [[k, v] for k, v in ctx["imp_m2"]]),
+            *m3_section(run, ctx["m3"], v2_sel["m2b"]),
             "## Ograničenja i oprez\n",
             ("- **Podaci su sintetički**; pravila (paletna mesta, meka nosivost, preklapanje tura, izbor zamene po "
              "kilometraži, nasumične izmene) su ugrađena u generator, pa model „otkriva“ ono što je u njega uneto."),
@@ -409,6 +514,9 @@ def main():
         "imp_m2": ml.feature_importances(bundles["m2", "v2"]["rf"]["model"], preds["m2", "v2"]["rf"]),
         "m2_summary": m2_summary(run, f"m2_{selected['m2', 'v2']}_v2"),
     }
+    spark.catalog.clearCache()   # M3 ima ~16 puta vise redova; prethodni kes vise nije potreban (8 GB RAM)
+    ctx["m3"] = run_m3(data, dedup, load_trucks(spark, trucks_path), run)
+    ctx["m3"]["model"].write().overwrite().save(os.path.join(base, "m3"))
     os.makedirs(args.out, exist_ok=True)
     report_path = os.path.join(args.out, f"{tag}_models.md")
     with open(report_path, "w", encoding="utf-8") as f:

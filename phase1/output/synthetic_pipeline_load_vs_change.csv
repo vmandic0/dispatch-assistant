@@ -1,0 +1,4 @@
+load_category,n_days,avg_tours,avg_double,avg_change_rate,corr_tours_change_rate
+do 11,298,10.26,0.81,0.1637,0.2881
+12-14,262,12.89,1.45,0.1977,0.2881
+15+,170,16.56,2.79,0.2568,0.2881

@@ -1,14 +1,14 @@
 feature,category,n_tours,change_rate
-distance_km,<50,1003,0.1715
-distance_km,50-150,3325,0.1949
-distance_km,150-250,2941,0.2074
-distance_km,>250,1741,0.2074
-n_stops,1,1727,0.1702
-n_stops,2,1814,0.1985
-n_stops,3,1877,0.2083
-n_stops,4,1783,0.2137
-n_stops,5,1809,0.2018
-weight_kg,Q1 (<= 7049),2251,0.1493
-weight_kg,Q2 (<= 9194),2247,0.194
-weight_kg,Q3 (<= 11459),2252,0.2087
-weight_kg,Q4 (> 11459),2260,0.2429
+distance_km,<50,938,0.2207
+distance_km,50-150,3343,0.2016
+distance_km,150-250,2936,0.1989
+distance_km,>250,1735,0.2156
+n_stops,1,1812,0.1987
+n_stops,2,1815,0.1983
+n_stops,3,1741,0.2091
+n_stops,4,1751,0.201
+n_stops,5,1833,0.2199
+weight_kg,Q1 (<= 4465),2231,0.1896
+weight_kg,Q2 (<= 5872),2237,0.2056
+weight_kg,Q3 (<= 7300),2238,0.2127
+weight_kg,Q4 (> 7300),2246,0.2137

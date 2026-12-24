@@ -3,7 +3,7 @@
 > **SINTETIČKI PODACI, nalazi se ne odnose na stvarne ture**
 
 Izvor: `data/synthetic/tours.csv`  
-Broj redova: 9309  
+Broj redova: 9249  
 Broj kolona: 19
 
 ## Šema
@@ -68,15 +68,15 @@ Broj kolona: 19
 
 | kolona | donja | gornja | van granica | udeo | min | max | mean |
 |---|---|---|---|---|---|---|---|
-| distance_km | -108.50 | 431.50 | 156 | 1.68% | 23 | 485 | 170.67 |
-| n_stops | -1.00 | 7.00 | 0 | 0.00% | 1 | 5 | 3.02 |
-| weight_kg | 434.49 | 18100.48 | 90 | 0.97% | 1690.69 | 23471.24 | 9418.60 |
-| pallets | 2.50 | 30.50 | 34 | 0.37% | 4 | 33 | 16.51 |
-| planned_departure_h | -1.57 | 17.68 | 9 | 0.10% | 2.00 | 22.77 | 8.12 |
-| est_duration_h | -1.77 | 14.82 | 115 | 1.24% | 1.27 | 17.11 | 6.77 |
-| arrival_wave | -2.00 | 6.00 | 0 | 0.00% | 1 | 3 | 1.99 |
-| day_of_week | -3.50 | 8.50 | 0 | 0.00% | 0 | 5 | 2.50 |
-| month | -6.00 | 18.00 | 0 | 0.00% | 1 | 12 | 6.03 |
+| distance_km | -107.50 | 432.50 | 190 | 2.05% | 23 | 485 | 171.69 |
+| n_stops | -1.00 | 7.00 | 0 | 0.00% | 1 | 5 | 3.00 |
+| weight_kg | 240.87 | 11530.51 | 0 | 0.00% | 1264.70 | 11507.74 | 5949.66 |
+| pallets | 0.50 | 20.50 | 0 | 0.00% | 3 | 16 | 10.45 |
+| planned_departure_h | -1.34 | 17.30 | 0 | 0.00% | 2.00 | 17.00 | 8.04 |
+| est_duration_h | -1.78 | 14.78 | 135 | 1.46% | 1.27 | 17.11 | 6.79 |
+| arrival_wave | -2.00 | 6.00 | 0 | 0.00% | 1 | 3 | 2.01 |
+| day_of_week | -3.50 | 8.50 | 0 | 0.00% | 0 | 5 | 2.51 |
+| month | -6.00 | 18.00 | 0 | 0.00% | 1 | 12 | 6.02 |
 
 ### Provere domena
 
@@ -97,78 +97,78 @@ Broj kolona: 19
 
 | changed | broj | udeo |
 |---|---|---|
-| False | 7455 | 80.08% |
-| True | 1854 | 19.92% |
+| False | 7347 | 79.44% |
+| True | 1902 | 20.56% |
 
 ## Glavni nalazi eksplorativne analize
 
-Dana sa turama: 730. Tura po danu: prosek 12.8, najmanje 10, najviše 20.
+Dana sa turama: 730. Tura po danu: prosek 12.7, najmanje 10, najviše 20.
 
 ### Po danu u nedelji (0 = ponedeljak)
 
 | day_of_week | broj_tura | udeo_izmena |
 |---|---|---|
-| 0 | 1511 | 0.20 |
-| 1 | 1536 | 0.22 |
-| 2 | 1632 | 0.19 |
-| 3 | 1551 | 0.20 |
-| 4 | 1557 | 0.19 |
-| 5 | 1522 | 0.19 |
+| 0 | 1523 | 0.20 |
+| 1 | 1529 | 0.18 |
+| 2 | 1547 | 0.21 |
+| 3 | 1574 | 0.21 |
+| 4 | 1533 | 0.21 |
+| 5 | 1543 | 0.22 |
 
 ### Po mesecu
 
 | month | broj_tura | udeo_izmena |
 |---|---|---|
-| 1 | 975 | 0.18 |
-| 2 | 870 | 0.18 |
-| 3 | 930 | 0.20 |
-| 4 | 888 | 0.16 |
-| 5 | 659 | 0.15 |
-| 6 | 773 | 0.29 |
-| 7 | 859 | 0.27 |
-| 8 | 841 | 0.24 |
-| 9 | 616 | 0.15 |
-| 10 | 645 | 0.18 |
-| 11 | 631 | 0.19 |
-| 12 | 622 | 0.18 |
+| 1 | 939 | 0.19 |
+| 2 | 868 | 0.20 |
+| 3 | 942 | 0.18 |
+| 4 | 927 | 0.20 |
+| 5 | 631 | 0.17 |
+| 6 | 796 | 0.27 |
+| 7 | 854 | 0.24 |
+| 8 | 802 | 0.26 |
+| 9 | 607 | 0.19 |
+| 10 | 651 | 0.19 |
+| 11 | 615 | 0.20 |
+| 12 | 617 | 0.17 |
 
 ### Top 12 odredišta
 
 | dest_city | broj_tura | udeo_izmena |
 |---|---|---|
-| Pancevo | 558 | 0.19 |
-| Smederevo | 556 | 0.18 |
-| Beograd | 545 | 0.16 |
-| Subotica | 545 | 0.22 |
-| Krupanj | 526 | 0.21 |
-| Cacak | 517 | 0.23 |
-| Kragujevac | 517 | 0.19 |
-| Leskovac | 516 | 0.18 |
-| Valjevo | 515 | 0.18 |
-| Kraljevo | 514 | 0.18 |
-| Sombor | 514 | 0.20 |
-| Sabac | 507 | 0.21 |
+| Sombor | 547 | 0.21 |
+| Krupanj | 539 | 0.22 |
+| Pancevo | 537 | 0.21 |
+| Vranje | 536 | 0.20 |
+| Smederevo | 528 | 0.23 |
+| Subotica | 526 | 0.16 |
+| Zrenjanin | 518 | 0.19 |
+| Valjevo | 515 | 0.21 |
+| Beograd | 514 | 0.23 |
+| Novi Sad | 513 | 0.19 |
+| Kraljevo | 508 | 0.19 |
+| Pozarevac | 508 | 0.19 |
 
 ### Po kamionu
 
 | kamion | broj_tura | zamenjen | usao_kao_zamena |
 |---|---|---|---|
-| T01 | 975 | 236 | 253 |
-| T02 | 929 | 182 | 184 |
-| T03 | 905 | 182 | 165 |
-| T04 | 147 | 56 | 68 |
-| T05 | 923 | 179 | 147 |
-| T06 | 706 | 146 | 238 |
-| T07 | 465 | 71 | 191 |
-| T08 | 337 | 71 | 56 |
-| T09 | 889 | 162 | 120 |
-| T10 | 89 | 43 | 17 |
-| T11 | 639 | 123 | 122 |
-| T12 | 89 | 50 | 6 |
-| T13 | 66 | 39 | 1 |
-| T14 | 619 | 90 | 101 |
-| T15 | 902 | 141 | 115 |
-| T16 | 629 | 83 | 70 |
+| T01 | 586 | 98 | 94 |
+| T02 | 610 | 125 | 66 |
+| T03 | 591 | 124 | 83 |
+| T04 | 538 | 131 | 209 |
+| T05 | 603 | 124 | 71 |
+| T06 | 570 | 122 | 130 |
+| T07 | 570 | 112 | 148 |
+| T08 | 581 | 120 | 105 |
+| T09 | 607 | 114 | 71 |
+| T10 | 533 | 97 | 192 |
+| T11 | 610 | 139 | 94 |
+| T12 | 541 | 129 | 198 |
+| T13 | 539 | 108 | 178 |
+| T14 | 553 | 118 | 108 |
+| T15 | 593 | 121 | 78 |
+| T16 | 624 | 120 | 77 |
 
 ### Najjače korelacije
 
@@ -176,14 +176,14 @@ Dana sa turama: 730. Tura po danu: prosek 12.8, najmanje 10, najviše 20.
 |---|---|---|
 | distance_km | est_duration_h | 0.96 |
 | weight_kg | pallets | 0.89 |
-| n_stops | est_duration_h | 0.28 |
-| n_stops | pallets | 0.28 |
-| n_stops | weight_kg | 0.24 |
-| pallets | est_duration_h | 0.08 |
-| weight_kg | est_duration_h | 0.08 |
-| weight_kg | month | 0.03 |
-| pallets | month | 0.03 |
-| arrival_wave | month | -0.02 |
+| n_stops | pallets | 0.43 |
+| n_stops | weight_kg | 0.38 |
+| n_stops | est_duration_h | 0.29 |
+| pallets | est_duration_h | 0.13 |
+| weight_kg | est_duration_h | 0.11 |
+| pallets | arrival_wave | -0.02 |
+| n_stops | month | 0.02 |
+| weight_kg | arrival_wave | -0.02 |
 
 ## Grafikoni
 
@@ -201,7 +201,7 @@ Dana sa turama: 730. Tura po danu: prosek 12.8, najmanje 10, najviše 20.
 
 ## Ograničenja i oprez pri tumačenju
 
-- Klase u `changed` su neuravnotežene (manja klasa: 19.9%); sama tačnost (accuracy) nije dovoljna metrika.
+- Klase u `changed` su neuravnotežene (manja klasa: 20.6%); sama tačnost (accuracy) nije dovoljna metrika.
 - Konstantne kolone ne nose informaciju: `synthetic`.
 - EDA je rađena nad neočišćenim podacima, pa ekstremne i neispravne vrednosti utiču na korelacije (izuzetak je histogram težine, gde su ekstremi izostavljeni).
 - Korelacije i razlike u udelima ne znače uzročnost.

@@ -1,4 +1,4 @@
-# Modeli M1, M2 i M2b: synthetic
+# Modeli M1, M2, M2b i M3: synthetic
 
 > **SINTETIČKI PODACI, nalazi se ne odnose na stvarne ture**
 
@@ -36,7 +36,7 @@ Sve transformacije (StringIndexer sa `handleInvalid="keep"`, OneHotEncoder, Impu
 - M2 (accuracy): 0.818 → 0.818, sa v2 praktično bez promene.
 - M2b (accuracy): 0.165 → 0.089, sa v2 lošije.
 
-Za M2, M2b očekivano poboljšanje **nije** dobijeno. Moguće objašnjenje (nije provereno): atributi v2 opisuju samo kamion naručioca, a za izbor zamene trebaju podaci o svakom kandidatu (da li je slobodan, koliko ima km), što traži model koji ocenjuje parove tura–kamion. Uz to je validacioni skup za M2b mali, pa je izbor modela nesiguran.
+Za M2, M2b očekivano poboljšanje **nije** dobijeno. Moguće objašnjenje (nije provereno): atributi v2 opisuju samo kamion naručioca, a za izbor zamene trebaju podaci o svakom kandidatu (da li je slobodan, koliko ima km); takav pristup je M3 (odeljak niže). Uz to je validacioni skup za M2b mali, pa je izbor modela nesiguran.
 
 **M1** (klasa „izmenjeno“):
 
@@ -244,6 +244,59 @@ Zbir važnosti po izvornom atributu. Pokazuje šta je model koristio, a ne šta 
 | pallets | 0.005 |
 | truck_km_vs_fleet_mean | 0.004 |
 | prev_end_hours | 0.004 |
+
+## M3: rangiranje kandidata (tura x kamion)
+
+Za svaku turu pravi se red po kamionu; oznaka je `kamion == final_truck`. **Tvrdo pravilo** (`pallets > pallet_spots`) izbacilo je 14272 od 147984 parova (9.6%); konačni kamion je izbačen kod 0 tura.
+
+Atributi kandidata: `pallet_slack`, `candidate_weight_ratio`, `is_client_truck`, `candidate_client_tours_that_day`, `candidate_overlaps_client_tour`, `candidate_km_month_to_date`, `candidate_km_vs_fleet_mean`, `hours_since_candidate_prev_end`, `candidate_pallet_rank`, `candidate_prev_end_city`. Računaju se samo iz dodele naručioca tog dana i konačnih dodela prethodnih dana (poseban test).
+
+Evaluacija je **po turi, samo nad izmenjenim turama i bez kamiona naručioca** (test: 315 tura, validacija: 364). Izjednačeni kandidati dele mesta (očekivana vrednost pri nasumičnom redosledu). Varijante `_all` treniraju nad parovima svih tura, a `_changed` samo nad izmenjenim bez kamiona naručioca.
+
+### Test: pravila (baseline) i modeli
+
+| model ili pravilo | top1 | top3 | mrr |
+|---|---|---|---|
+| m3_rule_random | 0.081 | 0.243 | 0.250 |
+| m3_rule_fewest_spots | 0.149 | 0.446 | 0.361 |
+| m3_rule_least_km | 0.227 | 0.541 | 0.436 |
+| m3_rule_fewest_spots_then_km | 0.345 | 0.569 | 0.510 |
+| m3_logreg_all | 0.327 | 0.632 | 0.513 |
+| m3_logreg_changed | 0.324 | 0.616 | 0.517 |
+| m3_rf_all | 0.349 | 0.597 | 0.520 |
+| m3_rf_changed | 0.330 | 0.613 | 0.513 |
+
+### Validacija (po MRR je izabran `m3_logreg_changed`)
+
+| model ili pravilo | top1 | top3 | mrr |
+|---|---|---|---|
+| m3_rule_random | 0.078 | 0.234 | 0.244 |
+| m3_rule_fewest_spots | 0.149 | 0.448 | 0.363 |
+| m3_rule_least_km | 0.193 | 0.464 | 0.392 |
+| m3_rule_fewest_spots_then_km | 0.320 | 0.537 | 0.490 |
+| m3_logreg_all | 0.291 | 0.588 | 0.485 |
+| m3_logreg_changed | 0.297 | 0.593 | 0.488 |
+| m3_rf_all | 0.264 | 0.571 | 0.470 |
+| m3_rf_changed | 0.261 | 0.585 | 0.468 |
+
+Izabrani model ima MRR 0.517, a najbolje pravilo na testu (`m3_rule_fewest_spots_then_km`) 0.510 (razlika +0.007): model je praktično isti kao najbolje pravilo. Za poređenje, M2b (m2b_logreg_v2) na istom testu ima top-3 0.330, a M3 0.616 (M3 uz to ne razmatra kandidate koji ne primaju palete).
+
+**Napomena:** pravila dodele u generatoru (paletna mesta, izbor zamene po mestima i kilometraži, slobodan kamion) prave ovakav rezultat očekivanim: atributi i pravila-baseline-ovi opisuju upravo ono po čemu generator bira. Na pravim podacima sve se mora ponovo proveriti.
+
+### Važnost atributa (m3_rf_all, orijentaciono)
+
+| atribut | važnost |
+|---|---|
+| is_client_truck | 0.656 |
+| candidate_overlaps_client_tour | 0.170 |
+| candidate_client_tours_that_day | 0.110 |
+| candidate_pallet_rank | 0.018 |
+| candidate_km_vs_fleet_mean | 0.015 |
+| candidate_weight_ratio | 0.010 |
+| pallet_slack | 0.008 |
+| candidate_prev_end_city | 0.005 |
+| hours_since_candidate_prev_end | 0.004 |
+| candidate_km_month_to_date | 0.004 |
 
 ## Ograničenja i oprez
 

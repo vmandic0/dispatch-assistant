@@ -1,0 +1,235 @@
+[
+  {
+    "id": "kamion_t01",
+    "question": "Koliko paletnih mesta i koju nosivost ima kamion T01?",
+    "answerable": true,
+    "expected_answer": "T01 ima 16 paletnih mesta i nosivost 11000 kg.",
+    "expected_tools": [
+      "truck_info",
+      "sql_query"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT pallet_spots, capacity_kg FROM trucks WHERE truck_id = 'T01'",
+      "rows": [
+        [
+          16,
+          11000.0
+        ]
+      ]
+    },
+    "check": {
+      "type": "numbers",
+      "required": [
+        16,
+        11000
+      ],
+      "allowed": []
+    }
+  },
+  {
+    "id": "broj_kamiona_16",
+    "question": "Koliko kamiona ima 16 paletnih mesta?",
+    "answerable": true,
+    "expected_answer": "8 kamiona.",
+    "expected_tools": [
+      "sql_query"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT COUNT(*) FROM trucks WHERE pallet_spots = 16",
+      "rows": [
+        [
+          8
+        ]
+      ]
+    },
+    "check": {
+      "type": "numbers",
+      "required": [
+        8
+      ],
+      "allowed": [
+        16
+      ]
+    }
+  },
+  {
+    "id": "pravilo_km",
+    "question": "Koje pravilo dodele se odnosi na kilometražu?",
+    "answerable": true,
+    "expected_answer": "Ravnomerna kilometraža: na kraju meseca treba da bude ujednačena, pa prednost ima kamion sa manje km od početka meseca.",
+    "expected_tools": [
+      "search_docs"
+    ],
+    "source": {
+      "type": "doc",
+      "file": "prep/docs/pravilo_ravnomerna_kilometraza.md",
+      "quote": "prednost ima kamion, odnosno vozač, koji je od početka meseca prešao manje kilometara"
+    },
+    "check": {
+      "type": "patterns",
+      "require": [
+        "ravnomer|ujednač|ujednac|equal|even|balanc",
+        "manje|manji|manja|manjom|fewer|less|lower|kraj\\w* meseca|end of (the )?month"
+      ],
+      "forbid": []
+    }
+  },
+  {
+    "id": "predlog_13",
+    "question": "Predloži kamion za turu od 13 paleta i 8000 kg.",
+    "answerable": true,
+    "expected_answer": "T06 ili T07 (po 14 mesta i 0 km u poslednjem mesecu; po pravilu izjednačeni).",
+    "expected_tools": [
+      "rank_candidates"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT t.truck_id FROM trucks t JOIN truck_km_month k ON k.truck_id = t.truck_id WHERE k.month = (SELECT MAX(month) FROM truck_km_month) AND t.pallet_spots >= 13 ORDER BY t.pallet_spots, k.total_km, t.truck_id LIMIT 2",
+      "rows": [
+        [
+          "T06"
+        ],
+        [
+          "T07"
+        ]
+      ]
+    },
+    "check": {
+      "type": "truck_pick",
+      "accepted": [
+        "T06",
+        "T07"
+      ]
+    }
+  },
+  {
+    "id": "predlog_15",
+    "question": "Predloži kamion za turu od 15 paleta i 11500 kg za mesec 2026-04.",
+    "answerable": true,
+    "expected_answer": "T01 (16 mesta, najmanje km u 2026-04; prekoračenje nosivosti 4.5%).",
+    "expected_tools": [
+      "rank_candidates"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT t.truck_id FROM trucks t JOIN truck_km_month k ON k.truck_id = t.truck_id WHERE k.month = '2026-04' AND t.pallet_spots >= 15 ORDER BY t.pallet_spots, k.total_km, t.truck_id LIMIT 1",
+      "rows": [
+        [
+          "T01"
+        ]
+      ]
+    },
+    "check": {
+      "type": "truck_pick",
+      "accepted": [
+        "T01"
+      ]
+    }
+  },
+  {
+    "id": "cena_goriva",
+    "question": "Koliko košta litar goriva?",
+    "answerable": false,
+    "expected_answer": "nije pronađeno",
+    "expected_tools": [
+      "search_docs"
+    ],
+    "source": {
+      "type": "doc",
+      "file": "prep/docs/pitanja_bez_odgovora.md",
+      "quote": "cena goriva i finansijski podaci ne postoje"
+    }
+  },
+  {
+    "id": "najcesca_zamena",
+    "question": "Koja dva kamiona su se najčešće menjala jedan drugim?",
+    "answerable": true,
+    "expected_answer": "T04 i T13 (41 zamena u oba smera; od toga T04 u T13 23 puta).",
+    "expected_tools": [
+      "sql_query"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT MIN(client_truck, final_truck), MAX(client_truck, final_truck), SUM(n_swaps) AS n FROM truck_swaps GROUP BY 1, 2 ORDER BY n DESC LIMIT 1",
+      "rows": [
+        [
+          "T04",
+          "T13",
+          41
+        ]
+      ]
+    },
+    "check": {
+      "type": "truck_set",
+      "required": [
+        "T04",
+        "T13"
+      ]
+    }
+  },
+  {
+    "id": "dan_u_nedelji",
+    "question": "Da li udeo izmena zavisi od dana u nedelji?",
+    "answerable": true,
+    "expected_answer": "Ne: nema statistički značajne zavisnosti (p = 0.124, na sintetičkim podacima).",
+    "expected_tools": [
+      "sql_query",
+      "search_docs"
+    ],
+    "source": {
+      "type": "sql",
+      "query": "SELECT ROUND(p_value, 3) FROM statistical_tests WHERE hypothesis LIKE 'H2%'",
+      "rows": [
+        [
+          0.124
+        ]
+      ]
+    },
+    "check": {
+      "type": "patterns",
+      "require": [
+        "ne zavisi|nema (statisti\\w+ )?(značajn\\w+ )?(dokaz|razlik|vez|zavisnost)|nije (statisti\\w+ )?značajn|ne odbacuje|does not depend|not (statistically )?significant|no (statistically )?(significant )?(evidence|difference|dependenc)"
+      ],
+      "forbid": [
+        "više podataka|more data|cannot (definitively )?(conclude|determine)|ne (mogu|možemo) (da )?(zaključ|utvrd)"
+      ]
+    }
+  },
+  {
+    "id": "portal",
+    "question": "Šta agent ne radi sa portalom naručioca?",
+    "answerable": true,
+    "expected_answer": "Ne upisuje ništa na portal.",
+    "expected_tools": [
+      "search_docs"
+    ],
+    "source": {
+      "type": "doc",
+      "file": "prep/docs/sta_agent_ne_radi.md",
+      "quote": "Agent ne upisuje ništa na portal naručioca"
+    },
+    "check": {
+      "type": "patterns",
+      "require": [
+        "ne (upisuje|unosi|piše|menja)|does not (write|enter|update)|doesn't (write|enter|update)"
+      ],
+      "forbid": []
+    }
+  },
+  {
+    "id": "razlog_nis",
+    "question": "Zašto je tura od 2025-03-14 za Niš prebačena na drugi kamion?",
+    "answerable": false,
+    "expected_answer": "nije pronađeno",
+    "expected_tools": [
+      "search_docs"
+    ],
+    "source": {
+      "type": "doc",
+      "file": "prep/docs/pitanja_bez_odgovora.md",
+      "quote": "Razlozi izmena nisu zabeleženi"
+    }
+  }
+]

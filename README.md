@@ -69,7 +69,8 @@ mkdir -p ~/tura-podaci/raw
 3. Faza 1 (Spark analiza i SparkML): sveske u `phase1/`
 4. Priprema za agenta (SQLite baza i dokumenta): skripte u `prep/`
 5. Indeksiranje RAG-a (jednom, unapred i posle izmene dokumenata): `python prep/build_index.py`
-6. Phoenix telemetrija: `phoenix serve` (proveriti u dokumentaciji za instaliranu verziju)
+6. Phoenix telemetrija (opciono, u posebnom terminalu): `phoenix serve`, interfejs na http://localhost:6006
+   - tragovi za više pitanja u dve sesije: `python agent/trace_runs.py`
 7. Agent (Ollama mora da radi; Gradio aplikacija još ne postoji):
    - jedno pitanje: `python agent/agent.py "Koliko paletnih mesta ima kamion T01?"` (`--type code` za CodeAgent)
    - poređenje tipova agenta: `python agent/compare_agents.py`

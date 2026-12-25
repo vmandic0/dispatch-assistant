@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from smolagents import CodeAgent, LogLevel, OpenAIModel, ToolCallingAgent
 
+from agent import telemetry
 from agent.tools import TOOLS
 from prep.rag_search import setting
 
@@ -56,13 +57,14 @@ def build_agent(agent_type=DEFAULT_AGENT_TYPE):
 def ask(question, session_id=None, agent_type=DEFAULT_AGENT_TYPE):
     """Vraca {"answer", "steps", "duration_s"}; greske modela su deo odgovora ("Greška: ...").
 
-    session_id se za sada ne koristi; sluzice za Phoenix telemetriju.
+    session_id postaje session.id na svim spanovima ovog pokretanja (vidi agent/telemetry.py).
     """
     started = time.monotonic()
     agent = None
     try:
         agent = build_agent(agent_type)
-        answer = str(agent.run(question))
+        with telemetry.session(session_id):
+            answer = str(agent.run(question))
     except Exception as error:
         answer = f"Greška: {error}"
     # koraci akcije; planiranje se ne broji
@@ -75,7 +77,9 @@ def main():
     parser.add_argument("question")
     parser.add_argument("--type", choices=AGENT_TYPES, default=DEFAULT_AGENT_TYPE)
     args = parser.parse_args()
+    telemetry.setup()
     result = ask(args.question, agent_type=args.type)
+    telemetry.flush()
     print(result["answer"])
     print(f"\nkoraka: {result['steps']}, trajanje: {result['duration_s']} s")
 

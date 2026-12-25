@@ -6,6 +6,7 @@ import re
 
 from smolagents import tool
 
+from agent.telemetry import mark_tool_error
 from prep import rag_search
 from prep.db_readonly import run_select
 from prep.rag_eval import NOT_FOUND_DOC
@@ -27,7 +28,9 @@ def _clip(text, limit=MAX_CHARS):
 
 
 def _error(error):
-    return _clip(f"Greška: {error}", 300)
+    text = _clip(f"Greška: {error}", 300)
+    mark_tool_error(text)
+    return text
 
 
 def _synthetic_note():

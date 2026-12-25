@@ -16,6 +16,7 @@ pyspark==4.3.0
 # Agent, telemetrija, interfejs
 smolagents==1.26.1
 ollama==0.6.5
+openai==3.74.1
 arize-phoenix==23.2.0
 openinference-instrumentation-smolagents==0.1.57
 gradio==6.34.0

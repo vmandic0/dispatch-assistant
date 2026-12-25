@@ -1,12 +1,12 @@
 ---
 title: "Kako stižu ture"
 topic: tok_rada
-source: "docs/arhitektura_sistema.md; docs/sema_i_pitanja.md"
+source: "docs/arhitektura_sistema.md; docs/sema_i_pitanja.md; agent/tools.py"
 ---
 
 # Kako stižu ture
 
-Ovaj dokument opisuje odakle sistem saznaje za ture i kako se od prvog mejla dolazi do potvrđene dodele. Deo toka je planiran i još nije napravljen.
+Ovaj dokument opisuje odakle ture dolaze, šta od toka rada danas postoji i šta je još samo planirano.
 
 ## Izvori
 
@@ -20,17 +20,17 @@ Portal čuva samo trenutno stanje, pa se istorija mora sastavljati iz mejlova, s
 
 Ture stižu popodne, približno od 18 do 19 časova, u više talasa. Prema dosadašnjem razgovoru, dispečer prvo zapiše sve ture pa tek onda raspoređuje, ali to još treba proveriti.
 
-## Planirani tok
+## Šta danas postoji
 
-1. Aplikacija prikuplja ture iz pristiglih mejlova i prikazuje koliko ih je stiglo.
-2. Posle pauze od oko 20 minuta bez novih mejlova predlaže da je moguće podeliti ture.
-3. Podelu pokreće dispečer dugmetom „sve ture su stigle“.
-4. Sistem predlaže kamion i vozača za svaku turu.
-5. Ako stigne novi talas, pravi se novi predlog koji poštuje već potvrđene dodele.
-6. Dispečer pregleda i potvrđuje predlog. Bez potvrde se ništa ne upisuje.
+Agentu se za jednu turu zadaju broj paleta i težina, a on predlaže kamione. Može i da odgovara na pitanja iz baze agregata i dokumenata. Ne prima mejlove, ne zna koje su ture stigle danas i ne pamti ranije potvrđene dodele.
 
-## Obrada mejlova
+## Šta je planirano, a nije napravljeno
 
-Mejlove obrađuje deterministički parser sa pravilima i regularnim izrazima, a ne jezički model, jer su poruke strogo strukturisane. Polja koja parser ne prepozna prijavljuje umesto da ih pogađa.
+1. Prikupljanje tura iz mejlova i prikaz koliko ih je stiglo.
+2. Posle pauze od oko 20 minuta bez novih mejlova, obaveštenje da je moguće podeliti ture.
+3. Dugme „sve ture su stigle“, kojim dispečer pokreće podelu.
+4. Predlog kamiona i vozača za sve ture odjednom.
+5. Novi predlog posle novog talasa, koji poštuje već potvrđene dodele.
+6. Potvrda dispečera u aplikaciji.
 
-Živa veza sa poštom je van obima projekta; koristi se izvezena istorija.
+Za mejlove je predviđen deterministički parser, a ne jezički model, jer su poruke strogo strukturisane. Živa veza sa poštom je van obima projekta.

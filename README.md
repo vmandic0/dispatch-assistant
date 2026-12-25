@@ -68,9 +68,12 @@ mkdir -p ~/tura-podaci/raw
 2. Anonimizacija pravog izvoza: `python scripts/anonymize_executions.py ~/tura-podaci/raw/executions_YYYY-MM-DD_HHMM.xlsx`
 3. Faza 1 (Spark analiza i SparkML): sveske u `phase1/`
 4. Priprema za agenta (SQLite baza i dokumenta): skripte u `prep/`
-5. Indeksiranje RAG-a (jednom, unapred): `python prep/build_index.py`
+5. Indeksiranje RAG-a (jednom, unapred i posle izmene dokumenata): `python prep/build_index.py`
 6. Phoenix telemetrija: `phoenix serve` (proveriti u dokumentaciji za instaliranu verziju)
-7. Agent (Gradio, `share=False`): `python agent/app.py`
+7. Agent (Ollama mora da radi; Gradio aplikacija još ne postoji):
+   - jedno pitanje: `python agent/agent.py "Koliko paletnih mesta ima kamion T01?"` (`--type code` za CodeAgent)
+   - poređenje tipova agenta: `python agent/compare_agents.py`
+   - preporučen kontekst modela je bar 8192 tokena: `OLLAMA_CONTEXT_LENGTH=8192 ollama serve`
 8. Evaluacija: skripte u `evaluation/`
 
 (Koraci 3-8 se popunjavaju kako se razvijaju.)

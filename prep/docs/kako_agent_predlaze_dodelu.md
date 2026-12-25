@@ -1,35 +1,39 @@
 ---
 title: "Kako agent predlaže dodelu"
 topic: agent
-source: "docs/arhitektura_sistema.md; phase1/output/synthetic_models.md; dispečer, razgovor"
+source: "agent/tools.py; agent/agent.py; phase1/output/synthetic_models.md; dispečer, razgovor"
 ---
 
 # Kako agent predlaže dodelu
 
-Ovo je planirano ponašanje agenta. Agent još nije napravljen. Predlog služi kao pomoć dispečeru, a odluka ostaje na dispečeru.
+Agent za turu sa zadatim brojem paleta i težinom predlaže kamione. Predlog je pomoć dispečeru, a odluka ostaje na dispečeru.
 
 ## Koraci
 
-1. **Tvrdi filter.** Odbacuju se kamioni na koje palete ture ne staju. To je pravilo koje je dispečer naveo i od njega nema odstupanja.
-2. **Rangiranje.** Preostali kamioni se redaju po tome koliko su pogodni: da li su već zauzeti tog dana, da li se ture preklapaju, koliko su kilometara prešli od početka meseca i koliko je kamion popunjen po paletama i težini.
-3. **Objašnjenje.** Uz svaki predlog agent navodi zašto je kamion predložen.
-4. **Potvrda.** Dispečer prihvata, menja ili odbacuje predlog.
+1. **Tvrdi filter.** Odbacuju se kamioni sa manje paletnih mesta nego što tura ima paleta. To je pravilo koje je dispečer naveo. Ako nijedan kamion ne prima turu, agent to kaže.
+2. **Redosled.** Preostali kamioni se ređaju po pravilu: prvo najmanje paletnih mesta, pa najmanje kilometara u mesecu. Ako mesec nije zadat, uzima se poslednji mesec u bazi.
+3. **Prikaz.** Agent dobija do pet prvih kamiona.
 
-## Šta objašnjenje treba da sadrži
+## Šta piše uz svaki predlog
 
-- da palete staju i koliko mesta kamion ima,
-- da li je prekoračena nosivost, uz napomenu da je to meka granica,
-- kilometražu kamiona u odnosu na prosek flote,
-- ako je kamion naručioca zamenjen, zbog čega.
+- broj paletnih mesta,
+- kilometri kamiona u izabranom mesecu,
+- da li težina prelazi nosivost i za koliko procenata; nosivost je meka granica i ne utiče na redosled.
 
-Razlozi moraju biti izvedeni iz podataka i pravila. Agent ne sme da izmišlja razloge za ranije izmene dispečera, jer oni nisu zabeleženi.
+Uz spisak stoji da dispečer potvrđuje predlog.
 
-## Novi talas
+## Šta predlog ne uzima u obzir
 
-Kada stignu nove ture, pravi se novi predlog koji ne dira već potvrđene dodele.
+- Kilometri su mesečni zbirovi iz baze, a ne stanje do dana ture. Mesec sa malo dana daje slabu sliku.
+- Ne proverava se da li je kamion tog dana zauzet niti da li se ture preklapaju.
+- Ne proverava se da li vozač sme da ostane kod kuće.
+- Predlaže se samo kamion, ne i vozač.
+- Ne koristi se model za rangiranje, već jednostavno pravilo.
 
-## Koliko se može verovati
+## Zašto jednostavno pravilo
 
-Na sintetičkim podacima izabrani model za rangiranje praktično je isti kao pravilo „najmanje mesta, pa najmanje kilometara“. Kvalitet na stvarnim turama nije poznat.
+Na sintetičkim podacima izabrani model za rangiranje praktično je isti kao ovo pravilo, a pravilo je lakše objasniti. Kvalitet predloga na stvarnim turama nije poznat.
 
-Ostanak vozača kod kuće agent ne može da proveri, pa to ostaje dispečeru.
+## Razlozi ranijih izmena
+
+Agent ne sme da izmišlja zašto je dispečer ranije promenio neku dodelu, jer ti razlozi nisu zabeleženi.

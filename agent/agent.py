@@ -4,6 +4,7 @@ Pokretanje jednog pitanja:
   python agent/agent.py "Koliko paletnih mesta ima kamion T01?"
 """
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -44,19 +45,39 @@ def _build_model():
                        client_kwargs={"timeout": TIMEOUT_S, "max_retries": 0}, retry=False, temperature=TEMPERATURE)
 
 
+def final_instructions_enabled():
+    """Eksperiment 2 (FINAL_INSTRUCTIONS=1): da li zavrsni odgovor posle limita koraka dobija INSTRUCTIONS.
+
+    Kao HISTORY_FORMAT, cita se samo iz okruzenja.
+    """
+    value = os.environ.get("FINAL_INSTRUCTIONS") or "0"
+    if value not in ("0", "1"):
+        raise ValueError(f"nepoznat FINAL_INSTRUCTIONS: {value}; dozvoljeni: 0, 1")
+    return value == "1"
+
+
 def build_agent(agent_type=DEFAULT_AGENT_TYPE):
     """Novi agent bez prethodne istorije; agent_type je "tool_calling" ili "code".
 
     HISTORY_FORMAT=json menja samo zapis istorije kod tool_calling agenta (vidi agent/history.py).
+    FINAL_INSTRUCTIONS=1 menja samo uputstva za zavrsni odgovor posle limita koraka.
     """
     if agent_type not in AGENT_TYPES:
         raise ValueError(f"nepoznat tip agenta: {agent_type}; dozvoljeni: {', '.join(AGENT_TYPES)}")
     common = {"tools": list(TOOLS), "model": _build_model(), "instructions": INSTRUCTIONS, "max_steps": MAX_STEPS,
               "planning_interval": PLANNING_INTERVAL, "add_base_tools": False, "verbosity_level": LogLevel.ERROR}
+    add_final = final_instructions_enabled()
     if agent_type == "code":
-        return CodeAgent(additional_authorized_imports=[], **common)
-    agent_class = JsonHistoryToolCallingAgent if history_format() == "json" else ToolCallingAgent
-    return agent_class(**common)
+        agent = CodeAgent(additional_authorized_imports=[], **common)
+    else:
+        agent_class = JsonHistoryToolCallingAgent if history_format() == "json" else ToolCallingAgent
+        agent = agent_class(**common)
+    if add_final:
+        # smolagents za zavrsni odgovor izostavlja sistemski prompt, pa uputstva idu ispred njegovog teksta
+        final = agent.prompt_templates["final_answer"]
+        pre_messages = f"{INSTRUCTIONS}\n\n{final['pre_messages']}"
+        agent.prompt_templates = {**agent.prompt_templates, "final_answer": {**final, "pre_messages": pre_messages}}
+    return agent
 
 
 def ask(question, session_id=None, agent_type=DEFAULT_AGENT_TYPE):

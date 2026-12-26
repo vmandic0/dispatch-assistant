@@ -95,6 +95,7 @@ def evaluate(label, runs, results_dir=RESULTS_DIR, items=None):
         raise ValueError("broj ponavljanja mora biti bar 1")
     items = items or json.loads(EVAL_SET.read_text(encoding="utf-8"))
     history = history_format()          # pogresna vrednost prekida pre nego sto nastane folder
+    final_instructions = agent_module.final_instructions_enabled()
     out = Path(results_dir) / label
     try:
         out.mkdir(parents=True)
@@ -106,6 +107,7 @@ def evaluate(label, runs, results_dir=RESULTS_DIR, items=None):
                        "agent": agent_module.DEFAULT_AGENT_TYPE, "max_steps": agent_module.MAX_STEPS,
                        "planning_interval": agent_module.PLANNING_INTERVAL,
                        "temperature": agent_module.TEMPERATURE, "history_format": history,
+                       "final_instructions": final_instructions,
                        "context_length": None},
             "records": []}
     for run in range(1, runs + 1):

@@ -73,6 +73,51 @@ HISTORY_FORMAT=json python evaluation/run_eval.py --label istorija_json --runs 2
 
 Stop sekvence, uputstva i ostala podešavanja su ista. Izabrani format se upisuje u `config` kao `history_format`; merenje `osnovna` nastalo je pre toga, pa to polje nema. Kada je model sam napisao poziv kao tekst, taj tekst se u `json` režimu ne ponavlja pored zapisa poziva. Tekst `Observation:` uz rezultat alata, koji je takođe stop sekvenca, nije menjan. Promenljiva ne utiče na `CodeAgent`. Razlog za eksperiment je u [nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md).
 
+### Rezultati
+
+Merenja `osnovna` i `istorija_json`: po 10 pitanja u 2 pokretanja, isti model i podešavanja (`qwen2.5:3b`, kontekst 8192, temperatura 0.1). Razlikuje se samo zapis istorije. Ocene daju ocenjivači u kodu.
+
+| mera | `osnovna` | `istorija_json` |
+|---|---|---|
+| tačno | 5/20 | 7/20 |
+| očekivani alat | 16/20 | 16/20 |
+| „nije pronađeno“ | 0/4 | 0/4 |
+| udarilo u limit koraka | 9/20 | 8/20 |
+| odgovor na srpskom | 9/20 | 9/20 |
+| pokretanja sa greškom (istek vremena) | 1 | 1 |
+| koraci sa greškom čitanja odgovora modela | 45 | 25 |
+| prosečno koraka | 4.5 | 4.4 |
+| prosečno trajanje | 71.3 s | 85.7 s |
+
+Po pitanjima (broj tačnih od 2, iz `results.json`):
+
+| pitanje | `osnovna` | `istorija_json` | napomena |
+|---|---|---|---|
+| kamion_t01 | 2 | 2 | |
+| broj_kamiona_16 | 1 | 1 | u `json` jednom nije pozvan `sql_query`, a limit nije dostignut |
+| pravilo_km | 0 | 1 | |
+| predlog_13 | 0 | 1 | u `json` oba pokretanja dostigla limit; tačan je odgovor 2. pokretanja, dat posle limita |
+| predlog_15 | 1 | 2 | |
+| cena_goriva | 0 | 0 | u oba merenja nema „nije pronađeno“ |
+| najcesca_zamena | 0 | 0 | |
+| dan_u_nedelji | 1 | 0 | u `json` oba odgovora posle jedne pretrage, bez podatka o testu |
+| portal | 0 | 0 | |
+| razlog_nis | 0 | 0 | |
+
+**Zaključak: nema jasnog poboljšanja na ovom broju pitanja.** Tri pitanja su dobila po jedan tačan odgovor više, jedno je jedan izgubilo, a šest je isto. Razlika od dva odgovora na 20 pokretanja može biti slučajna, jer se i unutar istog merenja dva pokretanja istog pitanja često razlikuju. Grešaka čitanja odgovora je manje (45 naspram 25), ali to nije donelo jasno više tačnih odgovora. `results.json` ne beleži koliko je od tih grešaka bilo praznih odgovora. Trajanje je u proseku duže; uzrok nije ispitan.
+
+Ručna provera je rađena samo za deo merenja `osnovna`; odgovori iz `istorija_json` nisu ručno pregledani. Ako bi se dve sporne ocene za `pravilo_km` računale kao tačne, `osnovna` bi imala 7/20, isto kao `istorija_json`.
+
+## Eksperiment 2: uputstva u završnom odgovoru
+
+Jedna promenljiva u odnosu na `istorija_json`: završni odgovor posle limita koraka dobija i uputstva agenta (`INSTRUCTIONS`). Bez promenljive smolagents tu koristi samo svoj opšti tekst (vidi [nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md)). Uputstva se dodaju ispred tog teksta; ostale poruke i svi raniji pozivi modela su isti.
+
+```bash
+HISTORY_FORMAT=json FINAL_INSTRUCTIONS=1 python evaluation/run_eval.py --label zavrsna_uputstva --runs 2
+```
+
+Vrednost se upisuje u `config` kao `final_instructions` i čita se samo iz okruženja. Promena može da utiče samo na pokretanja koja udare u limit koraka (u `istorija_json` njih 8 od 20). Ostala pokretanja se svejedno ponavljaju i mogu se razlikovati slučajno, pa uz ukupne brojeve treba uporediti baš odgovore posle limita. Merenje još nije pokrenuto.
+
 ## Ograničenja merenja
 
 Deset pitanja i dva ponavljanja daju grubu sliku: razlika od jednog ili dva pitanja može biti slučajna. Trajanje zavisi od računara i od toga da li je model već učitan. Ocenjuje se samo podrazumevani `ToolCallingAgent`.

@@ -54,6 +54,25 @@ Pravila za `accuracy`:
 - **`serbian` je gruba procena** po čestim rečima.
 - Ocenjivači su pisani uz poznate odgovore iz ranijih pokretanja, pa na novim formulacijama mogu grešiti više. Rezultate treba pregledati ručno u `results.json`.
 
+## Ručna provera
+
+Autor je pregledao odgovore iz merenja `osnovna` za `pravilo_km`, `predlog_13` i `portal`, oba pokretanja. Sa 4 od 6 ocena se slaže. Sporne su obe ocene za `pravilo_km`: oba odgovora imenuju pravo pravilo, ali ga ne objašnjavaju. Ocenjivač nije menjan.
+
+## Eksperiment 1: zapis istorije poziva alata
+
+Menja se samo jedna promenljiva: kako se raniji pozivi alata upisuju u istoriju koju model vidi.
+
+| `HISTORY_FORMAT` | zapis u istoriji |
+|---|---|
+| nije zadat (ili `calling_tools`) | `Calling tools:\n[...]`, kao u merenju `osnovna` |
+| `json` | `{"name": ..., "arguments": ...}` |
+
+```bash
+HISTORY_FORMAT=json python evaluation/run_eval.py --label istorija_json --runs 2
+```
+
+Stop sekvence, uputstva i ostala podešavanja su ista. Izabrani format se upisuje u `config` kao `history_format`; merenje `osnovna` nastalo je pre toga, pa to polje nema. Kada je model sam napisao poziv kao tekst, taj tekst se u `json` režimu ne ponavlja pored zapisa poziva. Tekst `Observation:` uz rezultat alata, koji je takođe stop sekvenca, nije menjan. Promenljiva ne utiče na `CodeAgent`. Razlog za eksperiment je u [nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md).
+
 ## Ograničenja merenja
 
 Deset pitanja i dva ponavljanja daju grubu sliku: razlika od jednog ili dva pitanja može biti slučajna. Trajanje zavisi od računara i od toga da li je model već učitan. Ocenjuje se samo podrazumevani `ToolCallingAgent`.

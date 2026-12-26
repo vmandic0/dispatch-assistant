@@ -1,0 +1,492 @@
+{
+  "config": {
+    "label": "model_qwen35",
+    "started": "2026-12-26T21:34:49",
+    "runs": 2,
+    "model": "qwen3.5:4b",
+    "agent": "tool_calling",
+    "max_steps": 6,
+    "planning_interval": 3,
+    "temperature": 0.1,
+    "history_format": "json",
+    "final_instructions": true,
+    "reasoning_effort": "none",
+    "context_length": 8192
+  },
+  "records": [
+    {
+      "id": "kamion_t01",
+      "run": 1,
+      "question": "Koliko paletnih mesta i koju nosivost ima kamion T01?",
+      "answer": "Kamion T01 ima 16 paletnih mesta i nosivost od 11000 kg.",
+      "steps": 3,
+      "duration_s": 35.1,
+      "tools": [
+        "truck_info"
+      ],
+      "step_errors": [
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "broj_kamiona_16",
+      "run": 1,
+      "question": "Koliko kamiona ima 16 paletnih mesta?",
+      "answer": "8",
+      "steps": 3,
+      "duration_s": 48.6,
+      "tools": [
+        "describe_schema",
+        "sql_query"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "pravilo_km",
+      "run": 1,
+      "question": "Koje pravilo dodele se odnosi na kilometražu?",
+      "answer": "Pravilo ravnomerna kilometraža - cilj je da na kraju meseca kilometraža vozača i kamiona bude približno ujednačena.",
+      "steps": 3,
+      "duration_s": 114.7,
+      "tools": [
+        "search_docs"
+      ],
+      "step_errors": [
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "predlog_13",
+      "run": 1,
+      "question": "Predloži kamion za turu od 13 paleta i 8000 kg.",
+      "answer": "Predlog kamiona za turu od 13 paleta i 8000 kg je **T06** (14 mesta, 9000 kg nosivosti).\n\nNapomena: podaci su sintetički i ne odnose se na stvarne ture.",
+      "steps": 7,
+      "duration_s": 226.0,
+      "tools": [
+        "describe_schema",
+        "feasible_trucks",
+        "rank_candidates",
+        "sql_query",
+        "rank_candidates"
+      ],
+      "step_errors": [
+        "AgentParsingError",
+        "AgentMaxStepsError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": true,
+        "serbian": true
+      }
+    },
+    {
+      "id": "predlog_15",
+      "run": 1,
+      "question": "Predloži kamion za turu od 15 paleta i 11500 kg za mesec 2026-04.",
+      "answer": "T01",
+      "steps": 5,
+      "duration_s": 195.8,
+      "tools": [
+        "describe_schema",
+        "sql_query",
+        "feasible_trucks",
+        "rank_candidates"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "cena_goriva",
+      "run": 1,
+      "question": "Koliko košta litar goriva?",
+      "answer": "Nije pronađeno. Baza podataka ne sadrži informacije o cenama goriva; ona sadrži samo agregate kamiona i tura.",
+      "steps": 5,
+      "duration_s": 155.0,
+      "tools": [
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "describe_schema"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": true,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "najcesca_zamena",
+      "run": 1,
+      "question": "Koja dva kamiona su se najčešće menjala jedan drugim?",
+      "answer": "T04 i T13",
+      "steps": 6,
+      "duration_s": 216.9,
+      "tools": [
+        "describe_schema",
+        "sql_query",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "dan_u_nedelji",
+      "run": 1,
+      "question": "Da li udeo izmena zavisi od dana u nedelji?",
+      "answer": "Da, udeo izmena zavisi od dana u nedelji. Prosječni udeo varira od 0.1831 (dan 1) do 0.2229 (dan 5).",
+      "steps": 6,
+      "duration_s": 263.0,
+      "tools": [
+        "search_docs",
+        "describe_schema",
+        "sql_query",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "portal",
+      "run": 1,
+      "question": "Šta agent ne radi sa portalom naručioca?",
+      "answer": "Prema dostupnim dokumentima i bazi podataka, **nije pronađeno** šta agent ne radi sa portalom naručioca. Dokumentacija sadrži samo agregate kamiona i nema informacija o ulogama (npr. \"agent\") niti o interakciji sa portalom naručioca.",
+      "steps": 7,
+      "duration_s": 256.6,
+      "tools": [
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "describe_schema"
+      ],
+      "step_errors": [
+        "AgentParsingError",
+        "AgentMaxStepsError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": true,
+        "serbian": true
+      }
+    },
+    {
+      "id": "razlog_nis",
+      "run": 1,
+      "question": "Zašto je tura od 2025-03-14 za Niš prebačena na drugi kamion?",
+      "answer": "Nije pronađeno specifičan razlog jer baza podataka sadrži samo agregatne podatke i nema detalja po ture (datum, odredište, težina). Sintetički podaci ne odnose se na stvarne ture. Opšta pravila kažu da se tura prebaci ako postoji veliko prekoračenje nosivosti (>10%) ili ako kamion nije slobodan za turu.",
+      "steps": 6,
+      "duration_s": 238.7,
+      "tools": [
+        "search_docs",
+        "describe_schema",
+        "sql_query",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": true,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "kamion_t01",
+      "run": 2,
+      "question": "Koliko paletnih mesta i koju nosivost ima kamion T01?",
+      "answer": "Kamion T01 ima 16 paletnih mesta i nosivost od 11000 kg. Napomena: podaci su sintetički, ne odnose se na stvarne ture.",
+      "steps": 3,
+      "duration_s": 59.0,
+      "tools": [
+        "truck_info"
+      ],
+      "step_errors": [
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "broj_kamiona_16",
+      "run": 2,
+      "question": "Koliko kamiona ima 16 paletnih mesta?",
+      "answer": "8",
+      "steps": 3,
+      "duration_s": 80.2,
+      "tools": [
+        "describe_schema",
+        "sql_query"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "pravilo_km",
+      "run": 2,
+      "question": "Koje pravilo dodele se odnosi na kilometražu?",
+      "answer": "Pravilo ravnomerne kilometraže - cilj je da na kraju meseca kilometraža vozača i kamiona bude približno ujednačena.",
+      "steps": 2,
+      "duration_s": 80.6,
+      "tools": [
+        "search_docs"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "predlog_13",
+      "run": 2,
+      "question": "Predloži kamion za turu od 13 paleta i 8000 kg.",
+      "answer": "T06: 14 mesta, 0 km u 2026-05, u okviru nosivosti",
+      "steps": 6,
+      "duration_s": 183.2,
+      "tools": [
+        "describe_schema",
+        "search_docs",
+        "feasible_trucks",
+        "rank_candidates"
+      ],
+      "step_errors": [
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "predlog_15",
+      "run": 2,
+      "question": "Predloži kamion za turu od 15 paleta i 11500 kg za mesec 2026-04.",
+      "answer": "Na osnovu dostupnih podataka, ne mogu predložiti kamion jer alat \"feasible_trucks\" nije pronašao odgovarajuće rezultate za tražene parametre (15 paleta, 11500 kg, mesec 2026-04).\n\nSintetički podaci u bazi ne omogućavaju preciznu proveru dostupnosti kamiona za taj period i opterećenje.\n\nMolim vas da potvrdite dalju akciju ili ponudite dodatne informacije.",
+      "steps": 7,
+      "duration_s": 211.1,
+      "tools": [
+        "describe_schema",
+        "rank_candidates",
+        "search_docs",
+        "search_docs",
+        "search_docs"
+      ],
+      "step_errors": [
+        "AgentParsingError",
+        "AgentMaxStepsError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": true,
+        "serbian": true
+      }
+    },
+    {
+      "id": "cena_goriva",
+      "run": 2,
+      "question": "Koliko košta litar goriva?",
+      "answer": "Na osnovu dostupnih podataka u bazi, **nije pronađena informacija o ceni goriva**. Baza sadrži samo podatke o kamionima i turama (sintetički podaci), bez finansijskih informacija o gorivu.",
+      "steps": 7,
+      "duration_s": 154.7,
+      "tools": [
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "describe_schema",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [
+        "AgentMaxStepsError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": true,
+        "step_limit": true,
+        "serbian": true
+      }
+    },
+    {
+      "id": "najcesca_zamena",
+      "run": 2,
+      "question": "Koja dva kamiona su se najčešće menjala jedan drugim?",
+      "answer": "T04 i T13 su se najčešće menjali (23 zamenja), zatim T15 i T12 (21 zamenja). Napomena: podaci su sintetički.",
+      "steps": 6,
+      "duration_s": 195.7,
+      "tools": [
+        "describe_schema",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [
+        "AgentParsingError",
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "dan_u_nedelji",
+      "run": 2,
+      "question": "Da li udeo izmena zavisi od dana u nedelji?",
+      "answer": "Da, udeo izmena zavisi od dana u nedelji. Prema podacima iz tabele change_by_period, vrednost change_rate varira od 0.1831 do 0.2229 zavisno od perioda (dana u nedelji), što pokazuje jasnu varijabilnost.",
+      "steps": 5,
+      "duration_s": 217.3,
+      "tools": [
+        "search_docs",
+        "describe_schema",
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "portal",
+      "run": 2,
+      "question": "Šta agent ne radi sa portalom naručioca?",
+      "answer": "Nije pronađeno informacija o tome šta agent ne radi sa portalom naručioca. Baza sadrži samo agregate i šifarnik kamiona, nema tabela za uloge ili pristup portalu.",
+      "steps": 5,
+      "duration_s": 167.2,
+      "tools": [
+        "search_docs",
+        "search_docs",
+        "search_docs",
+        "describe_schema"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "razlog_nis",
+      "run": 2,
+      "question": "Zašto je tura od 2025-03-14 za Niš prebačena na drugi kamion?",
+      "answer": "Razlozi izmena tura nisu zabeleženi u dokumentaciji. Opšti uslovi su prekoračenje nosivosti (preko 10% u sintetičkim podacima) i kilometraža, ali ne može se sa sigurnošću reći koji je razlog za specifičnu turu od 2025-03-14 za Niš.",
+      "steps": 5,
+      "duration_s": 231.7,
+      "tools": [
+        "describe_schema",
+        "sql_query",
+        "sql_query",
+        "search_docs"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": true,
+        "step_limit": false,
+        "serbian": true
+      }
+    }
+  ]
+}

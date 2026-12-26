@@ -64,8 +64,8 @@ def assistant_texts(messages):
     return [m.content[0]["text"] for m in messages if m.role in (MessageRole.ASSISTANT, MessageRole.TOOL_CALL)]
 
 
-@pytest.mark.parametrize("value", [None, "", "calling_tools"])
-def test_default_is_unchanged(monkeypatch, value):
+def test_calling_tools_is_smolagents_default(monkeypatch):
+    value = "calling_tools"
     built, model = run(monkeypatch, value)
     assert type(built) is ToolCallingAgent
     assert assistant_texts(model.requests[1])[-1].startswith("Calling tools:\n[{'id': '1'")
@@ -74,8 +74,9 @@ def test_default_is_unchanged(monkeypatch, value):
     assert second.step_number == 2 and second.model_output == "" and type(second.error).__name__ == "AgentParsingError"
 
 
-def test_json_history_can_be_copied_by_model(monkeypatch):
-    built, model = run(monkeypatch, "json")
+@pytest.mark.parametrize("value", [None, "", "json"])
+def test_json_history_can_be_copied_by_model(monkeypatch, value):
+    built, model = run(monkeypatch, value)
     assert json.loads(model.copies[0]) == CALL
     assert not any(stop in model.copies[0] for stop in STOP)
     # smolagents prepisani tekst cita kao poziv istog alata i izvrsava ga
@@ -88,7 +89,7 @@ def test_json_history_can_be_copied_by_model(monkeypatch):
     assert not any("Calling tools:" in text for text in assistant_texts(model.requests[2]))
 
 
-@pytest.mark.parametrize("value", [None, "json"])
+@pytest.mark.parametrize("value", ["calling_tools", "json"])
 def test_only_tool_call_messages_differ(monkeypatch, value):
     built, _ = run(monkeypatch, value)
     messages = built.write_memory_to_messages()
@@ -107,7 +108,7 @@ def test_invalid_value(monkeypatch, tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, "calling_tools"), ("json", "json")])
+@pytest.mark.parametrize(("value", "expected"), [(None, "json"), ("calling_tools", "calling_tools")])
 def test_config_records_history_format(monkeypatch, tmp_path, value, expected):
     if value:
         monkeypatch.setenv("HISTORY_FORMAT", value)

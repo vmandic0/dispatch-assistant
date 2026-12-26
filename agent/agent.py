@@ -24,7 +24,9 @@ MAX_STEPS = 6              # dovoljno za semu, upit, jedan ponovni pokusaj i odg
 PLANNING_INTERVAL = 3      # planiranje je dodatni poziv modela: na svaka 3 koraka, ne posle svakog
 TEMPERATURE = 0.1          # ponovljiviji odgovori
 TIMEOUT_S = 300
-DEFAULT_MODEL = "qwen2.5:3b"
+DEFAULT_MODEL = "qwen3.5:4b"
+DEFAULT_REASONING_EFFORT = "none"     # qwen3.5 bez ovoga "razmislja", pa je sporiji
+REASONING_OFF = "off"                 # LLM_REASONING_EFFORT=off: parametar se ne salje
 DEFAULT_HOST = "http://localhost:11434"
 AGENT_TYPES = ("tool_calling", "code")
 DEFAULT_AGENT_TYPE = "tool_calling"   # ne izvrsava kod koji je model napisao
@@ -39,14 +41,18 @@ INSTRUCTIONS = """Ti si asistent dispečeru za raspodelu tura. Odgovaraš na srp
 
 
 def reasoning_effort():
-    """LLM_REASONING_EFFORT (npr. "none") ili None; kao HISTORY_FORMAT, cita se samo iz okruzenja."""
-    return os.environ.get("LLM_REASONING_EFFORT") or None
+    """LLM_REASONING_EFFORT (podrazumevano "none") ili None kad je "off", pa se parametar ne salje.
+
+    Cita se iz okruzenja, u koje smolagents pri uvozu ucita i .env.
+    """
+    value = os.environ.get("LLM_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT
+    return None if value == REASONING_OFF else value
 
 
 def _build_model():
     host = setting("OLLAMA_HOST", DEFAULT_HOST).rstrip("/")
     # Ollama ima OpenAI-kompatibilan API na /v1; kljuc se ne proverava, ali klijent ga trazi
-    # ovi argumenti idu u svaki zahtev (planiranje, koraci, zavrsni odgovor); nezadat parametar se ne salje
+    # ovi argumenti idu u svaki zahtev (planiranje, koraci, zavrsni odgovor); None se ne salje
     effort = reasoning_effort()
     extra = {"reasoning_effort": effort} if effort else {}
     return OpenAIModel(model_id=setting("LLM_MODEL", DEFAULT_MODEL), api_base=f"{host}/v1", api_key="ollama",
@@ -55,11 +61,11 @@ def _build_model():
 
 
 def final_instructions_enabled():
-    """Eksperiment 2 (FINAL_INSTRUCTIONS=1): da li zavrsni odgovor posle limita koraka dobija INSTRUCTIONS.
+    """Da li zavrsni odgovor posle limita koraka dobija INSTRUCTIONS (podrazumevano da; FINAL_INSTRUCTIONS=0 gasi).
 
-    Kao HISTORY_FORMAT, cita se samo iz okruzenja.
+    Cita se iz okruzenja, kao LLM_REASONING_EFFORT.
     """
-    value = os.environ.get("FINAL_INSTRUCTIONS") or "0"
+    value = os.environ.get("FINAL_INSTRUCTIONS") or "1"
     if value not in ("0", "1"):
         raise ValueError(f"nepoznat FINAL_INSTRUCTIONS: {value}; dozvoljeni: 0, 1")
     return value == "1"
@@ -68,8 +74,8 @@ def final_instructions_enabled():
 def build_agent(agent_type=DEFAULT_AGENT_TYPE):
     """Novi agent bez prethodne istorije; agent_type je "tool_calling" ili "code".
 
-    HISTORY_FORMAT=json menja samo zapis istorije kod tool_calling agenta (vidi agent/history.py).
-    FINAL_INSTRUCTIONS=1 menja samo uputstva za zavrsni odgovor posle limita koraka.
+    HISTORY_FORMAT menja samo zapis istorije kod tool_calling agenta (vidi agent/history.py).
+    FINAL_INSTRUCTIONS menja samo uputstva za zavrsni odgovor posle limita koraka.
     """
     if agent_type not in AGENT_TYPES:
         raise ValueError(f"nepoznat tip agenta: {agent_type}; dozvoljeni: {', '.join(AGENT_TYPES)}")

@@ -16,6 +16,12 @@ Model prepiše format koji vidi u istoriji, počne odgovor sa `Calling tools:` i
 
 Skripta [agent/diagnose_empty.py](../agent/diagnose_empty.py) uhvatila je prvi prazan odgovor na pitanje „Koliko košta litar goriva?“ i isti zahtev (2928 tokena na ulazu, 12 poruka) poslala ponovo po 3 puta. Model `qwen2.5:3b`, Ollama 0.40.13, kontekst 8192, temperatura 0.1.
 
+Podrazumevana podešavanja agenta su od tada promenjena, pa se za ponavljanje zadaju stara:
+
+```bash
+LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off HISTORY_FORMAT=calling_tools FINAL_INSTRUCTIONS=0 python agent/diagnose_empty.py
+```
+
 | zahtev | praznih | tokena u odgovoru | sadržaj |
 |---|---|---|---|
 | sa stop sekvencama | 3 od 3 | 3 | prazan |

@@ -6,7 +6,9 @@ isto i bude presecen pre prvog vidljivog znaka.
 Skripta hvata zahtev posle kog je stigao prazan odgovor i salje ga ponovo, sa i bez stop sekvenci.
 
 Pokretanje (Ollama mora da radi):
-  python agent/diagnose_empty.py
+  HISTORY_FORMAT=calling_tools LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off FINAL_INSTRUCTIONS=0 \
+    python agent/diagnose_empty.py
+(bez tih promenljivih vaze podrazumevana podesavanja, pa se nalaz ne ponavlja)
 """
 import argparse
 import copy

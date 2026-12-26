@@ -8,6 +8,12 @@ Za osnovnu verziju koristi se `ToolCallingAgent`. Razlozi su bezbednost i bolji 
 
 `ToolCallingAgent` i `CodeAgent` (biblioteka smolagents), sa lokalnim modelom `qwen2.5:3b`, istih šest alata i istih 10 pitanja. Sirovi rezultati su u [evaluation/compare_agents.md](../evaluation/compare_agents.md). Podaci su sintetički.
 
+Podrazumevana podešavanja agenta su od tada promenjena (vidi [evaluacija.md](evaluacija.md)), pa se poređenje ponavlja ovako:
+
+```bash
+LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off HISTORY_FORMAT=calling_tools FINAL_INSTRUCTIONS=0 python agent/compare_agents.py
+```
+
 ## Rezultati
 
 Ocene je predložio AI asistent, poredeći odgovore sa bazom i dokumentima.

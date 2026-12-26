@@ -61,21 +61,24 @@ def test_parameter_reaches_every_request(server, monkeypatch):
 
 
 @pytest.mark.parametrize("unset", [None, ""])
-def test_requests_unchanged_without_variable(server, monkeypatch, unset):
+def test_none_is_sent_by_default(server, monkeypatch, unset):
+    if unset is not None:
+        monkeypatch.setenv("LLM_REASONING_EFFORT", unset)
+    assert all(body["reasoning_effort"] == "none" for body in requests_of_one_run(server))
+
+
+def test_off_sends_no_parameter(server, monkeypatch):
     monkeypatch.setenv("LLM_REASONING_EFFORT", "none")
     with_effort = requests_of_one_run(server)
-    if unset is None:
-        monkeypatch.delenv("LLM_REASONING_EFFORT")
-    else:
-        monkeypatch.setenv("LLM_REASONING_EFFORT", unset)
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "off")
     without = requests_of_one_run(server)
     assert not any("reasoning_effort" in body for body in without)
     # sve ostalo je isto, poziv po poziv
     assert without == [{k: v for k, v in body.items() if k != "reasoning_effort"} for body in with_effort]
 
 
-@pytest.mark.parametrize("value", [None, "none"])
-def test_config_records_reasoning_effort(monkeypatch, tmp_path, value):
+@pytest.mark.parametrize(("value", "expected"), [(None, "none"), ("low", "low"), ("off", None)])
+def test_config_records_reasoning_effort(monkeypatch, tmp_path, value, expected):
     if value:
         monkeypatch.setenv("LLM_REASONING_EFFORT", value)
     else:
@@ -84,4 +87,4 @@ def test_config_records_reasoning_effort(monkeypatch, tmp_path, value):
     monkeypatch.setattr(agent, "ask", lambda question, session_id=None: {"answer": "x", "steps": 1, "duration_s": 0})
     item = {"id": "a", "question": "q", "answerable": False, "expected_tools": ["search_docs"]}
     out = run_eval.evaluate("m", 1, tmp_path, [item])
-    assert json.loads((out / "results.json").read_text(encoding="utf-8"))["config"]["reasoning_effort"] == value
+    assert json.loads((out / "results.json").read_text(encoding="utf-8"))["config"]["reasoning_effort"] == expected

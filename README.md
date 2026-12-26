@@ -54,7 +54,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 # 3) Ollama i modeli (https://ollama.com)
-ollama pull qwen2.5:3b          # lokalni model za agenta (mali, staje u 8 GB)
+ollama pull qwen3.5:4b          # lokalni model za agenta (oko 4,8 GB u memoriji)
 ollama pull bge-m3              # embedding model za RAG
 
 # 4) Lokalna podešavanja i privatni folder (van repozitorijuma)
@@ -75,6 +75,7 @@ mkdir -p ~/tura-podaci/raw
    - jedno pitanje: `python agent/agent.py "Koliko paletnih mesta ima kamion T01?"` (`--type code` za CodeAgent)
    - poređenje tipova agenta: `python agent/compare_agents.py`
    - preporučen kontekst modela je bar 8192 tokena: `OLLAMA_CONTEXT_LENGTH=8192 ollama serve`
+   - podrazumevano: model `qwen3.5:4b`, `LLM_REASONING_EFFORT=none`, `HISTORY_FORMAT=json`, `FINAL_INSTRUCTIONS=1`; vrednosti iz okruženja i iz `.env` imaju prednost nad podrazumevanim (stare vrednosti su u [docs/evaluacija.md](docs/evaluacija.md))
 8. Evaluacija: skripte u `evaluation/`
 
 (Koraci 3-8 se popunjavaju kako se razvijaju.)
@@ -82,7 +83,7 @@ mkdir -p ~/tura-podaci/raw
 ## Ograničenja hardvera (8 GB RAM)
 
 - Spark se pokreće lokalno (`local[2]`) sa ograničenom memorijom drajvera (npr. 2 GB); ostale aplikacije zatvoriti.
-- Za lokalni jezički model koriste se mali modeli (oko 3B parametara). Treba ih uporediti na zadatku pre izbora tipa agenta (`CodeAgent` ili `ToolCallingAgent`); izbor se obrazlaže u dokumentaciji.
+- Za lokalni jezički model koriste se mali modeli (3-4B parametara); uz `qwen3.5:4b` zatvoriti ostale programe. Treba ih uporediti na zadatku pre izbora tipa agenta (`CodeAgent` ili `ToolCallingAgent`); izbor se obrazlaže u dokumentaciji.
 - Vizuelni modeli za prepis rukopisa su preteški za lokalno pokretanje; za prepis sveski se koristi spoljni alat na zamaskiranim slikama.
 
 ## Upotreba generativne veštačke inteligencije

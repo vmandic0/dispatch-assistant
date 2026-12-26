@@ -39,17 +39,17 @@ def run(monkeypatch, value, history=None):
     return built, model
 
 
-@pytest.mark.parametrize("value", [None, "", "0"])
-def test_default_final_answer_has_no_instructions(monkeypatch, value):
-    built, model = run(monkeypatch, value)
+def test_zero_leaves_final_answer_without_instructions(monkeypatch):
+    built, model = run(monkeypatch, "0")
     first = text(model.final[0][0])
     assert first.startswith("An agent tried to answer") and agent.INSTRUCTIONS not in first
 
 
-@pytest.mark.parametrize("history", [None, "json"])
-def test_final_answer_gets_instructions(monkeypatch, history):
-    _, base = run(monkeypatch, None, history)
-    built, model = run(monkeypatch, "1", history)
+@pytest.mark.parametrize("value", [None, "", "1"])
+@pytest.mark.parametrize("history", ["calling_tools", "json"])
+def test_final_answer_gets_instructions(monkeypatch, history, value):
+    _, base = run(monkeypatch, "0", history)
+    built, model = run(monkeypatch, value, history)
     first, original = text(model.final[0][0]), text(base.final[0][0])
     assert first == f"{agent.INSTRUCTIONS}\n\n{original}"
     # ostale poruke zavrsnog odgovora i svi pozivi pre njega su isti
@@ -59,7 +59,7 @@ def test_final_answer_gets_instructions(monkeypatch, history):
 
 def test_shared_templates_are_not_changed(monkeypatch):
     run(monkeypatch, "1")
-    built, model = run(monkeypatch, None)
+    built, model = run(monkeypatch, "0")
     assert agent.INSTRUCTIONS not in text(model.final[0][0])
 
 
@@ -70,7 +70,7 @@ def test_invalid_value(monkeypatch, tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, False), ("1", True)])
+@pytest.mark.parametrize(("value", "expected"), [(None, True), ("0", False)])
 def test_config_records_final_instructions(monkeypatch, tmp_path, value, expected):
     if value:
         monkeypatch.setenv("FINAL_INSTRUCTIONS", value)

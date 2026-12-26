@@ -5,12 +5,29 @@ Ovaj dokument opisuje evaluacioni skup, ocenjivače i šta iz njihovih ocena ne 
 ## Pokretanje
 
 ```bash
-python evaluation/run_eval.py --label osnovna --runs 2
+python evaluation/run_eval.py --label <naziv> --runs 2
 ```
 
 Ollama mora da radi. Za svaki `label` nastaje folder `evaluation/results/<label>/` sa fajlovima `results.json` (ceo odgovor, pozvani alati, greške po koracima, broj koraka, trajanje i ocene) i `summary.md` (zbirna tabela). Postojeći `label` se ne prepisuje. Fajlovi se upisuju posle svakog pitanja, pa prekid ne briše već izmereno.
 
 Broj koraka uključuje i završni korak koji nastaje posle limita, zato je najveća vrednost 7, a ne 6.
+
+## Podešavanja
+
+| promenljiva | podrazumevano | ranija vrednost | odakle se čita |
+|---|---|---|---|
+| `LLM_MODEL` | `qwen3.5:4b` | `qwen2.5:3b` | okruženje, pa `.env` |
+| `LLM_REASONING_EFFORT` | `none` | `off` (parametar se ne šalje) | okruženje, pa `.env` |
+| `HISTORY_FORMAT` | `json` | `calling_tools` | okruženje, pa `.env` |
+| `FINAL_INSTRUCTIONS` | `1` | `0` | okruženje, pa `.env` |
+
+Podrazumevane vrednosti su konfiguracija merenja `model_qwen35` (eksperiment 3). Prazna vrednost znači podrazumevanu. Komande uz merenja ispod zadaju sve četiri promenljive, pa ne zavise od podrazumevanih vrednosti ni od `.env`. Sva merenja su rađena uz kontekst 8192, koji se zadaje Ollama serveru, ne agentu. Postojeći `label` se ne prepisuje, pa za ponavljanje treba zadati drugi naziv.
+
+Merenje `osnovna`:
+
+```bash
+LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off HISTORY_FORMAT=calling_tools FINAL_INSTRUCTIONS=0 python evaluation/run_eval.py --label osnovna --runs 2
+```
 
 ## Skup
 
@@ -68,11 +85,11 @@ Menja se samo jedna promenljiva: kako se raniji pozivi alata upisuju u istoriju 
 
 | `HISTORY_FORMAT` | zapis u istoriji |
 |---|---|
-| nije zadat (ili `calling_tools`) | `Calling tools:\n[...]`, kao u merenju `osnovna` |
-| `json` | `{"name": ..., "arguments": ...}` |
+| `calling_tools` | `Calling tools:\n[...]`, kao u merenju `osnovna` |
+| `json` (sada podrazumevano) | `{"name": ..., "arguments": ...}` |
 
 ```bash
-HISTORY_FORMAT=json python evaluation/run_eval.py --label istorija_json --runs 2
+LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off HISTORY_FORMAT=json FINAL_INSTRUCTIONS=0 python evaluation/run_eval.py --label istorija_json --runs 2
 ```
 
 Stop sekvence, uputstva i ostala podešavanja su ista. Izabrani format se upisuje u `config` kao `history_format`; merenje `osnovna` nastalo je pre toga, pa to polje nema. Kada je model sam napisao poziv kao tekst, taj tekst se u `json` režimu ne ponavlja pored zapisa poziva. Tekst `Observation:` uz rezultat alata, koji je takođe stop sekvenca, nije menjan. Promenljiva ne utiče na `CodeAgent`. Razlog za eksperiment je u [nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md).
@@ -117,10 +134,10 @@ Ručna provera je rađena samo za deo merenja `osnovna`; odgovori iz `istorija_j
 Jedna promenljiva u odnosu na `istorija_json`: završni odgovor posle limita koraka dobija i uputstva agenta (`INSTRUCTIONS`). Bez promenljive smolagents tu koristi samo svoj opšti tekst (vidi [nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md)). Uputstva se dodaju ispred tog teksta; ostale poruke i svi raniji pozivi modela su isti.
 
 ```bash
-HISTORY_FORMAT=json FINAL_INSTRUCTIONS=1 python evaluation/run_eval.py --label zavrsna_uputstva --runs 2
+LLM_MODEL=qwen2.5:3b LLM_REASONING_EFFORT=off HISTORY_FORMAT=json FINAL_INSTRUCTIONS=1 python evaluation/run_eval.py --label zavrsna_uputstva --runs 2
 ```
 
-Vrednost se upisuje u `config` kao `final_instructions` i čita se samo iz okruženja. Promena može da utiče samo na pokretanja koja udare u limit koraka (u `istorija_json` njih 8 od 20). Ostala pokretanja se svejedno ponavljaju i mogu se razlikovati slučajno, pa uz ukupne brojeve treba uporediti baš odgovore posle limita. 
+Vrednost se upisuje u `config` kao `final_instructions` i čita se iz okruženja (u koje se učitava i `.env`). Promena može da utiče samo na pokretanja koja udare u limit koraka (u `istorija_json` njih 8 od 20). Ostala pokretanja se svejedno ponavljaju i mogu se razlikovati slučajno, pa uz ukupne brojeve treba uporediti baš odgovore posle limita. 
 ### Rezultati
 
 Merenja `istorija_json` i `zavrsna_uputstva`: po 10 pitanja u 2 pokretanja, isti model i podešavanja. Razlikuju se samo uputstva u završnom odgovoru. Ocene daju ocenjivači u kodu.
@@ -164,7 +181,7 @@ Po pitanjima (broj tačnih od 2, iz `results.json`):
 
 ## Podešavanje `LLM_REASONING_EFFORT`
 
-Opciona promenljiva okruženja za modele koji „razmišljaju“ (npr. `LLM_REASONING_EFFORT=none`). Kad je zadata, agent je šalje kao `reasoning_effort` u svakom pozivu modela; kad nije, zahtevi su isti kao bez nje. Upisuje se u `config` kao `reasoning_effort` (`null` kad nije zadata).
+Promenljiva okruženja za modele koji „razmišljaju“. Agent je šalje kao `reasoning_effort` u svakom pozivu modela; podrazumevano je `none`. Sa `LLM_REASONING_EFFORT=off` parametar se ne šalje, kao u merenjima pre eksperimenta 3. Upisuje se u `config` kao `reasoning_effort` (`null` kad se ne šalje).
 
 ## Eksperiment 3: drugi model
 

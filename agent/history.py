@@ -1,8 +1,8 @@
 """Eksperiment 1: kako se raniji pozivi alata upisuju u istoriju (promenljiva okruzenja HISTORY_FORMAT).
 
-Podrazumevano (calling_tools) smolagents pise "Calling tools:\n[...]", sto je ujedno i stop sekvenca
-(vidi docs/nalaz_prazni_odgovori.md). Sa json se poziv pise kao {"name": ..., "arguments": ...}, u obliku
-koji smolagents ume da procita i ako ga model prepise. Menja se samo to; stop sekvence i uputstva ostaju.
+Sa calling_tools smolagents pise "Calling tools:\n[...]", sto je ujedno i stop sekvenca
+(vidi docs/nalaz_prazni_odgovori.md). Sa json (podrazumevano) poziv se pise kao {"name": ..., "arguments": ...},
+u obliku koji smolagents ume da procita i ako ga model prepise. Menja se samo to; stop sekvence i uputstva ostaju.
 """
 import json
 import os
@@ -11,11 +11,11 @@ from smolagents import ActionStep, ChatMessage, MessageRole, ToolCallingAgent
 from smolagents.models import get_tool_call_from_text, parse_json_if_needed
 
 FORMATS = ("calling_tools", "json")
-DEFAULT_FORMAT = "calling_tools"
+DEFAULT_FORMAT = "json"
 
 
 def history_format():
-    """Izabrani format; namerno se cita samo iz okruzenja, da .env ne bi neprimetno promenio merenje."""
+    """Izabrani format iz okruzenja (u koje smolagents pri uvozu ucita i .env)."""
     value = os.environ.get("HISTORY_FORMAT") or DEFAULT_FORMAT
     if value not in FORMATS:
         raise ValueError(f"nepoznat HISTORY_FORMAT: {value}; dozvoljeni: {', '.join(FORMATS)}")

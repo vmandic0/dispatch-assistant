@@ -60,6 +60,8 @@ Autor je pregledao odgovore iz merenja `osnovna` za `pravilo_km`, `predlog_13` i
 
 Autor je pregledao i 10 odgovora datih posle limita koraka u merenju `zavrsna_uputstva`: sa 9 ocena se slaže. Sporna je `razlog_nis`, 1. pokretanje: ocenjena je kao tačna, a odgovor pominje 14. avgust umesto 14. marta. Ocenjivač za pitanja bez odgovora ne proverava datum: brojčane datume izbacuje pre provere, a datum sa imenom meseca ni sa čim ne poredi. Ako se ovaj odgovor računa kao netačan, merenje ima 10/20 tačnih i „nije pronađeno“ 2/4. Ocenjivač nije menjan.
 
+U merenju `model_qwen35` sporna je `najcesca_zamena`, 2. pokretanje: ocenjena je kao netačna, a tačan par je naveden prvi, ali je dodat još jedan. Ako se ovaj odgovor računa kao tačan, merenje ima 15/20 tačnih. Ocenjivač nije menjan.
+
 ## Eksperiment 1: zapis istorije poziva alata
 
 Menja se samo jedna promenljiva: kako se raniji pozivi alata upisuju u istoriju koju model vidi.
@@ -163,6 +165,55 @@ Po pitanjima (broj tačnih od 2, iz `results.json`):
 ## Podešavanje `LLM_REASONING_EFFORT`
 
 Opciona promenljiva okruženja za modele koji „razmišljaju“ (npr. `LLM_REASONING_EFFORT=none`). Kad je zadata, agent je šalje kao `reasoning_effort` u svakom pozivu modela; kad nije, zahtevi su isti kao bez nje. Upisuje se u `config` kao `reasoning_effort` (`null` kad nije zadata).
+
+## Eksperiment 3: drugi model
+
+U odnosu na `zavrsna_uputstva` menja se model: `qwen2.5:3b` u `qwen3.5:4b`. Uz to je zadato `LLM_REASONING_EFFORT=none`, jer novi model inače „razmišlja“.
+
+```bash
+LLM_MODEL=qwen3.5:4b LLM_REASONING_EFFORT=none HISTORY_FORMAT=json FINAL_INSTRUCTIONS=1 python evaluation/run_eval.py --label model_qwen35 --runs 2
+```
+
+### Rezultati
+
+Merenja `zavrsna_uputstva` i `model_qwen35`: po 10 pitanja u 2 pokretanja, ista podešavanja (kontekst 8192, temperatura 0.1, `history_format` `json`, uputstva u završnom odgovoru). Razlikuju se model i `reasoning_effort`. Ocene daju ocenjivači u kodu.
+
+| mera | `zavrsna_uputstva` | `model_qwen35` |
+|---|---|---|
+| tačno | 11/20 | 14/20 |
+| očekivani alat | 18/20 | 20/20 |
+| „nije pronađeno“ | 3/4 | 4/4 |
+| udarilo u limit koraka | 10/20 | 4/20 |
+| tačno među odgovorima posle limita | 4/10 | 2/4 |
+| tačno među ostalim odgovorima | 7/10 | 12/16 |
+| odgovor na srpskom | 14/20 | 20/20 |
+| na srpskom među odgovorima posle limita | 6/10 | 4/4 |
+| pokretanja sa greškom (istek vremena) | 1 | 0 |
+| koraci sa greškom čitanja odgovora modela | 34 | 10 |
+| prosečno koraka | 5.0 | 5.0 |
+| prosečno trajanje | 94.5 s | 166.6 s |
+
+Po pitanjima (broj tačnih od 2, iz `results.json`):
+
+| pitanje | `zavrsna_uputstva` | `model_qwen35` | napomena |
+|---|---|---|---|
+| kamion_t01 | 2 | 2 | |
+| broj_kamiona_16 | 2 | 2 | |
+| pravilo_km | 2 | 2 | |
+| predlog_13 | 1 | 2 | |
+| predlog_15 | 1 | 1 | 2. pokretanje: ne predlaže kamion, posle limita |
+| cena_goriva | 2 | 2 | |
+| najcesca_zamena | 0 | 1 | netačna ocena 2. pokretanja je sporna (vidi „Ručna provera“) |
+| dan_u_nedelji | 0 | 0 | oba odgovora u `model_qwen35` tvrde da zavisi |
+| portal | 0 | 0 | oba pokretanja: „nije pronađeno“ |
+| razlog_nis | 1 | 2 | |
+
+**Zaključak**
+
+- Tačnih je 14 od 20 umesto 11. Tri pitanja su dobila po jedan tačan odgovor više, a nijedno nije izgubilo; uz 2 pokretanja po pitanju deo te razlike može biti slučajan.
+- Izraženije su razlike u ponašanju: u limit koraka udara 4 od 20 pokretanja umesto 10, grešaka čitanja odgovora ima 10 umesto 34, a svih 20 odgovora je na srpskom.
+- Cena je trajanje, skoro dvostruko duže: 166.6 s umesto 94.5 s po pitanju u proseku.
+- `dan_u_nedelji` i `portal` nisu tačni ni sa jednim modelom.
 
 ## Ograničenja merenja
 

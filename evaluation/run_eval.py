@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from agent import agent as agent_module
+from agent.history import history_format
 from evaluation import graders
 from prep.rag_search import setting
 
@@ -93,6 +94,7 @@ def evaluate(label, runs, results_dir=RESULTS_DIR, items=None):
     if runs < 1:
         raise ValueError("broj ponavljanja mora biti bar 1")
     items = items or json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    history = history_format()          # pogresna vrednost prekida pre nego sto nastane folder
     out = Path(results_dir) / label
     try:
         out.mkdir(parents=True)
@@ -103,7 +105,8 @@ def evaluate(label, runs, results_dir=RESULTS_DIR, items=None):
                        "model": setting("LLM_MODEL", agent_module.DEFAULT_MODEL),
                        "agent": agent_module.DEFAULT_AGENT_TYPE, "max_steps": agent_module.MAX_STEPS,
                        "planning_interval": agent_module.PLANNING_INTERVAL,
-                       "temperature": agent_module.TEMPERATURE, "context_length": None},
+                       "temperature": agent_module.TEMPERATURE, "history_format": history,
+                       "context_length": None},
             "records": []}
     for run in range(1, runs + 1):
         for item in items:

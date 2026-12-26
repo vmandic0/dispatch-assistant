@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from smolagents import CodeAgent, LogLevel, OpenAIModel, ToolCallingAgent
 
 from agent import telemetry
+from agent.history import JsonHistoryToolCallingAgent, history_format
 from agent.tools import TOOLS
 from prep.rag_search import setting
 
@@ -44,14 +45,18 @@ def _build_model():
 
 
 def build_agent(agent_type=DEFAULT_AGENT_TYPE):
-    """Novi agent bez prethodne istorije; agent_type je "tool_calling" ili "code"."""
+    """Novi agent bez prethodne istorije; agent_type je "tool_calling" ili "code".
+
+    HISTORY_FORMAT=json menja samo zapis istorije kod tool_calling agenta (vidi agent/history.py).
+    """
     if agent_type not in AGENT_TYPES:
         raise ValueError(f"nepoznat tip agenta: {agent_type}; dozvoljeni: {', '.join(AGENT_TYPES)}")
     common = {"tools": list(TOOLS), "model": _build_model(), "instructions": INSTRUCTIONS, "max_steps": MAX_STEPS,
               "planning_interval": PLANNING_INTERVAL, "add_base_tools": False, "verbosity_level": LogLevel.ERROR}
     if agent_type == "code":
         return CodeAgent(additional_authorized_imports=[], **common)
-    return ToolCallingAgent(**common)
+    agent_class = JsonHistoryToolCallingAgent if history_format() == "json" else ToolCallingAgent
+    return agent_class(**common)
 
 
 def ask(question, session_id=None, agent_type=DEFAULT_AGENT_TYPE):

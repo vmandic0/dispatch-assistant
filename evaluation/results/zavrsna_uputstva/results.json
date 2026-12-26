@@ -1,0 +1,83 @@
+{
+  "config": {
+    "label": "zavrsna_uputstva",
+    "started": "2026-12-26T20:22:37",
+    "runs": 2,
+    "model": "qwen2.5:3b",
+    "agent": "tool_calling",
+    "max_steps": 6,
+    "planning_interval": 3,
+    "temperature": 0.1,
+    "history_format": "json",
+    "final_instructions": true,
+    "context_length": 8192
+  },
+  "records": [
+    {
+      "id": "kamion_t01",
+      "run": 1,
+      "question": "Koliko paletnih mesta i koju nosivost ima kamion T01?",
+      "answer": "Kamion T01 ima 16 paletnih mesta i nosivost 11000 kg.",
+      "steps": 2,
+      "duration_s": 36.5,
+      "tools": [
+        "truck_info"
+      ],
+      "step_errors": [],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "broj_kamiona_16",
+      "run": 1,
+      "question": "Koliko kamiona ima 16 paletnih mesta?",
+      "answer": "8",
+      "steps": 5,
+      "duration_s": 99.7,
+      "tools": [
+        "sql_query",
+        "sql_query"
+      ],
+      "step_errors": [
+        "AgentParsingError",
+        "AgentParsingError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": true,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    },
+    {
+      "id": "pravilo_km",
+      "run": 1,
+      "question": "Koje pravilo dodele se odnosi na kilometražu?",
+      "answer": "Pravilo dodele se odnosi na kilometražu. Dokument 'pravilo_ravnomerna_kilometraza.md' obuhvaća ovu temu.",
+      "steps": 3,
+      "duration_s": 51.5,
+      "tools": [
+        "search_docs"
+      ],
+      "step_errors": [
+        "AgentExecutionError"
+      ],
+      "error": false,
+      "grades": {
+        "accuracy": false,
+        "expected_tool": true,
+        "not_found": null,
+        "step_limit": false,
+        "serbian": true
+      }
+    }
+  ]
+}

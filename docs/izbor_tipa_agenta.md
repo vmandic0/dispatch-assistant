@@ -48,6 +48,7 @@ Nijedan tip nije dovoljno dobar za upotrebu. `ToolCallingAgent` je pogrešio na 
 
 ## Ograničenja poređenja
 
+- Poređenje je mereno pre nego što je otkriven problem sa stop sekvencama, zbog kog model ponekad vraća prazan odgovor ([nalaz_prazni_odgovori.md](nalaz_prazni_odgovori.md)). Ocene nisu menjane.
 - Deset pitanja i po jedno pokretanje: razlike mogu biti slučajne, a ponovljivost nije merena.
 - Ocene tačnosti je predložio AI asistent pri pisanju ovog dokumenta, bez unapred zapisanog kriterijuma; nisu nezavisno proverene.
 - Odgovori u tabeli su skraćeni na 160 znakova, pa se ocena zasniva samo na vidljivom delu.

@@ -58,6 +58,8 @@ Pravila za `accuracy`:
 
 Autor je pregledao odgovore iz merenja `osnovna` za `pravilo_km`, `predlog_13` i `portal`, oba pokretanja. Sa 4 od 6 ocena se slaže. Sporne su obe ocene za `pravilo_km`: oba odgovora imenuju pravo pravilo, ali ga ne objašnjavaju. Ocenjivač nije menjan.
 
+Autor je pregledao i 10 odgovora datih posle limita koraka u merenju `zavrsna_uputstva`: sa 9 ocena se slaže. Sporna je `razlog_nis`, 1. pokretanje: ocenjena je kao tačna, a odgovor pominje 14. avgust umesto 14. marta. Ocenjivač za pitanja bez odgovora ne proverava datum: brojčane datume izbacuje pre provere, a datum sa imenom meseca ni sa čim ne poredi. Ako se ovaj odgovor računa kao netačan, merenje ima 10/20 tačnih i „nije pronađeno“ 2/4. Ocenjivač nije menjan.
+
 ## Eksperiment 1: zapis istorije poziva alata
 
 Menja se samo jedna promenljiva: kako se raniji pozivi alata upisuju u istoriju koju model vidi.
@@ -116,7 +118,47 @@ Jedna promenljiva u odnosu na `istorija_json`: završni odgovor posle limita kor
 HISTORY_FORMAT=json FINAL_INSTRUCTIONS=1 python evaluation/run_eval.py --label zavrsna_uputstva --runs 2
 ```
 
-Vrednost se upisuje u `config` kao `final_instructions` i čita se samo iz okruženja. Promena može da utiče samo na pokretanja koja udare u limit koraka (u `istorija_json` njih 8 od 20). Ostala pokretanja se svejedno ponavljaju i mogu se razlikovati slučajno, pa uz ukupne brojeve treba uporediti baš odgovore posle limita. Merenje još nije pokrenuto.
+Vrednost se upisuje u `config` kao `final_instructions` i čita se samo iz okruženja. Promena može da utiče samo na pokretanja koja udare u limit koraka (u `istorija_json` njih 8 od 20). Ostala pokretanja se svejedno ponavljaju i mogu se razlikovati slučajno, pa uz ukupne brojeve treba uporediti baš odgovore posle limita. 
+### Rezultati
+
+Merenja `istorija_json` i `zavrsna_uputstva`: po 10 pitanja u 2 pokretanja, isti model i podešavanja. Razlikuju se samo uputstva u završnom odgovoru. Ocene daju ocenjivači u kodu.
+
+| mera | `istorija_json` | `zavrsna_uputstva` |
+|---|---|---|
+| tačno | 7/20 | 11/20 |
+| očekivani alat | 16/20 | 18/20 |
+| „nije pronađeno“ | 0/4 | 3/4 |
+| udarilo u limit koraka | 8/20 | 10/20 |
+| tačno među odgovorima posle limita | 1/8 | 4/10 |
+| tačno među ostalim odgovorima | 6/12 | 7/10 |
+| odgovor na srpskom | 9/20 | 14/20 |
+| na srpskom među odgovorima posle limita | 0/8 | 6/10 |
+| pokretanja sa greškom (istek vremena) | 1 | 1 |
+| koraci sa greškom čitanja odgovora modela | 25 | 34 |
+| prosečno koraka | 4.4 | 5.0 |
+| prosečno trajanje | 85.7 s | 94.5 s |
+
+Po pitanjima (broj tačnih od 2, iz `results.json`):
+
+| pitanje | `istorija_json` | `zavrsna_uputstva` | napomena |
+|---|---|---|---|
+| kamion_t01 | 2 | 2 | |
+| broj_kamiona_16 | 1 | 2 | nijedno pokretanje nije udarilo u limit |
+| pravilo_km | 1 | 2 | nijedno pokretanje nije udarilo u limit |
+| predlog_13 | 1 | 1 | 2. pokretanje: „No feasible trucks found“, bez limita |
+| predlog_15 | 2 | 1 | 2. pokretanje: „Nije pronađeno“ posle limita |
+| cena_goriva | 0 | 2 | oba posle limita |
+| najcesca_zamena | 0 | 0 | 1. pokretanje: „Nije pronađeno“ posle limita |
+| dan_u_nedelji | 0 | 0 | |
+| portal | 0 | 0 | u oba merenja po jedan istek vremena |
+| razlog_nis | 0 | 1 | tačna ocena 1. pokretanja je sporna (vidi „Ručna provera“) |
+
+**Zaključak**
+
+- Efekat se vidi na odgovorima posle limita koraka: tačnih je 1 od 8 pre i 4 od 10 posle, a „nije pronađeno“ 0/4 pre i 3/4 posle. Na srpskom je među njima 0 od 8 pre i 6 od 10 posle.
+- Ostale razlike mogu biti slučajne (2 pokretanja po pitanju).
+- Loša strana: `predlog_15` (2. pokretanje) i `najcesca_zamena` (1. pokretanje) odgovorili su „Nije pronađeno“ iako podatak postoji.
+- Agent i dalje često udara u limit koraka (10 od 20); popravljen je samo završni odgovor.
 
 ## Ograničenja merenja
 

@@ -160,6 +160,10 @@ Po pitanjima (broj tačnih od 2, iz `results.json`):
 - Loša strana: `predlog_15` (2. pokretanje) i `najcesca_zamena` (1. pokretanje) odgovorili su „Nije pronađeno“ iako podatak postoji.
 - Agent i dalje često udara u limit koraka (10 od 20); popravljen je samo završni odgovor.
 
+## Podešavanje `LLM_REASONING_EFFORT`
+
+Opciona promenljiva okruženja za modele koji „razmišljaju“ (npr. `LLM_REASONING_EFFORT=none`). Kad je zadata, agent je šalje kao `reasoning_effort` u svakom pozivu modela; kad nije, zahtevi su isti kao bez nje. Upisuje se u `config` kao `reasoning_effort` (`null` kad nije zadata).
+
 ## Ograničenja merenja
 
 Deset pitanja i dva ponavljanja daju grubu sliku: razlika od jednog ili dva pitanja može biti slučajna. Trajanje zavisi od računara i od toga da li je model već učitan. Ocenjuje se samo podrazumevani `ToolCallingAgent`.

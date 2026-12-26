@@ -108,6 +108,7 @@ def evaluate(label, runs, results_dir=RESULTS_DIR, items=None):
                        "planning_interval": agent_module.PLANNING_INTERVAL,
                        "temperature": agent_module.TEMPERATURE, "history_format": history,
                        "final_instructions": final_instructions,
+                       "reasoning_effort": agent_module.reasoning_effort(),
                        "context_length": None},
             "records": []}
     for run in range(1, runs + 1):
